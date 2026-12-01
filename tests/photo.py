@@ -10,11 +10,11 @@ im=im.rotate(2,expand=True,fillcolor=(200,200,200)); im.save('/tmp/lbl.jpg',qual
 Image.new('RGB',(800,600),(180,120,60)).save('/tmp/dish.jpg')
 import asyncio,sys
 from playwright.async_api import async_playwright
-URL='http://127.0.0.1:18438/'
+URL='http://127.0.0.1:18437/'
 async def main():
   errs=[]
   async with async_playwright() as p:
-    b=await p.chromium.launch(); c=await b.new_context(viewport={'width':440,'height':956},locale='ru-RU',timezone_id='Asia/Novosibirsk'); pg=await c.new_page()
+    b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); c=await b.new_context(viewport={'width':440,'height':956},locale='ru-RU',timezone_id='Asia/Novosibirsk'); pg=await c.new_page()
     pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
     await pg.goto(URL); await pg.wait_for_selector('#nav button'); print(await pg.inner_text('#ver'))
     await pg.click('[data-addm="обед"]'); await pg.wait_for_selector('#phin',state='attached')

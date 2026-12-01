@@ -104,6 +104,17 @@ function tipList(list,foods,K,MICRO,opt){ opt=opt||{}; const by={}; foods.forEac
     return {k:d.k,n:d.n,pct:d.pct,foods:pick} }).filter(t=>t.foods.length) }
 const portTxt=(f,g)=>/egg|fruit|veg/.test(f.cat||'')&&f.pc&&f.pc>=40&&f.pc<=250&&!f.pl&&Math.abs(g/f.pc-Math.round(g/f.pc))<.15?Math.round(g/f.pc)+' шт':Math.round(g)+' г';
 const fmt=d=>`${R(d.amt)} ${d.u}`;
-const M={TIP,PORT,tipList,portTxt,acc,DEF,norms,analyze,rich,gapAdvice,vec,sum,fmt};
+// v1.21: откуда набралось — вклад каждого съеденного продукта (среднее за дни с записями, как в analyze); сумма = итог
+function breakdown(key,days,K,lookup){ const i=K.indexOf(key); if(i<0)return {list:[],total:0,nodata:[]}; const act=days.filter(d=>d.length), N=Math.max(1,act.length), m={}, nodata={};
+  act.forEach(d=>d.forEach(e=>{ const v=vec(e,lookup); if(!v){ nodata[e.name]=1; return } const a=v[i]/N; const x=m[e.name]||(m[e.name]={n:e.name,amt:0,g:0,cnt:0}); x.amt+=a; x.g+=(e.g||0)/N; x.cnt++ }));
+  const list=Object.values(m).filter(x=>x.amt>0).sort((a,b)=>b.amt-a.amt), total=list.reduce((t,x)=>t+x.amt,0);
+  // проценты — методом наибольшего остатка, чтобы в сумме было ровно 100
+  if(total>0){ const raw=list.map(x=>x.amt/total*100), fl=raw.map(Math.floor); let rest=100-fl.reduce((a,b)=>a+b,0); raw.map((r,j)=>[r-fl[j],j]).sort((a,b)=>b[0]-a[0]).forEach(([,j])=>{ if(rest>0){fl[j]++;rest--} }); list.forEach((x,j)=>x.pct=fl[j]) }
+  // показываемые количества: округление с наибольшим остатком — строки в сумме дают ровно показанный итог
+  const step=total>=200?1:total>=1?0.1:0.01, tq=Math.round(total/step), q=list.map(x=>x.amt/step), qf=q.map(Math.floor); let r2=tq-qf.reduce((a,b)=>a+b,0);
+  q.map((v,j)=>[v-qf[j],j]).sort((a,b)=>b[0]-a[0]).forEach(([,j])=>{ if(r2>0){qf[j]++;r2--} }); const dec=step<1?(step<0.1?2:1):0;
+  list.forEach((x,j)=>x.disp=+(qf[j]*step).toFixed(dec)); const totalDisp=+(tq*step).toFixed(dec);
+  return {list,total,totalDisp,dec,days:act.length,nodata:Object.keys(nodata)} }
+const M={breakdown,TIP,PORT,tipList,portTxt,acc,DEF,norms,analyze,rich,gapAdvice,vec,sum,fmt};
 if(typeof module!=='undefined'&&module.exports)module.exports=M; else G.MICROS=M;
 })(typeof self!=='undefined'?self:this);

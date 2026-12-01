@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.20.0';
+const VER='1.21.0';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -28,17 +28,27 @@ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.sta
 const MK=self.MK||[];
 function microOf(name){ if(self.MICRO&&self.MICRO[name])return self.MICRO[name]; const c=S.custom.find(x=>x.n===name); if(c&&c.m)return c.m; const r=S.recipes.find(x=>x.name===name); if(r)return recipeNut(r).m; return null }
 const microLookup=n=>microOf(n);
-function microBlock(keys,id){ const a=MICROS.analyze(keys.map(day),S.prof,MK,microLookup); const low=a.list.filter(d=>d.st==='low').length, over=a.list.filter(d=>d.st==='over').length; lastAdv.micro=a;
+function microBlock(keys,id){ const a=MICROS.analyze(keys.map(day),S.prof,MK,microLookup); a.src=keys.map(day); const low=a.list.filter(d=>d.st==='low').length, over=a.list.filter(d=>d.st==='over').length; lastAdv.micro=a;
   if(!a.days) return `<details class="card col" data-k="c_micro"><summary class="row"><h2 class="sp">🧪 Витамины и минералы</h2><span class="chev">›</span></summary><div class="mu">Нет записей.</div></details>`;
   return `<details class="card col" data-k="c_micro" ${S.set.c_micro?'open':''}><summary class="row"><h2 class="sp">🧪 Витамины и минералы</h2>${low?`<span class="chip cF">дефицит ${low}</span>`:''}${over?`<span class="chip cR">избыток ${over}</span>`:''}<span class="chev">›</span></summary>
   <div class="mu">${keys.length>1?'В среднем за день · ':''}% от нормы (МР 2.3.1.0253-21), профиль: ${S.prof.sex==='f'?'ж':'м'}, ${S.prof.a} лет</div>
   ${a.list.map(d=>`<div class="mr ${d.st}" data-mic="${d.k}"><span class="mn">${esc(d.n)}</span><span class="mb"><i style="width:${Math.min(100,d.pct)}%"></i></span><span class="ma">${R(d.amt)} ${d.u}</span><span class="mp">${R(d.pct)}%</span></div>`).join('')}
   <div class="mu" style="margin-top:4px">Натрий — без соли, добавленной при готовке. B7, йод, хром — оценочные. ${a.cov<.95?`Есть данные для ${R(a.cov*100)}% калорий.`:''}</div></details>` }
-function openMicro(k){ const d=(lastAdv.micro&&lastAdv.micro.list||[]).find(x=>x.k===k); if(!d)return; const top=MICROS.rich(k,self.FOODS,MK,self.MICRO,6);
-  sheet(`<div class="sh"><h2>${esc(d.n)}</h2><button class="x" data-close2="1">✕</button></div><div>${esc(d.role[0].toUpperCase()+d.role.slice(1))}.</div>
-  <div class="kv"><span>Получено</span><b>${R(d.amt)} ${d.u} · ${R(d.pct)}%</b></div><div class="kv"><span>${d.t==='lim'?'Не больше':'Норма'}</span><b>${d.norm} ${d.u}${d.ul&&d.t!=='lim'?' · предел '+d.ul:''}</b></div>
-  ${d.st==='low'?`<div class="hint">${esc(MICROS.gapAdvice(d,self.FOODS,MK,self.MICRO))}</div>`:''}
-  <h3>${d.t==='lim'?'Больше всего содержат':'Богаты им'} (на порцию)</h3>${top.map(x=>`<div class="kv"><span>${esc(x.f.n)} <span class="mu">${R(x.g)} г</span></span><b>${R(x.amt)} ${d.u}</b></div>`).join('')}`,2) }
+const fmtD2=(v,dec)=>Number(v).toFixed(dec).replace('.',',');
+const fmtA=v=>{ const a=Math.abs(v); return a>=10?String(Math.round(v)):a>=1?(Math.round(v*10)/10).toString().replace('.',','):(Math.round(v*100)/100).toString().replace('.',',') };
+// v1.21: лист нутриента — откуда набралось за день: съеденные продукты, вклад (кол-во и % итога), по убыванию; сумма = итог
+function openMicro(k){ const a=lastAdv.micro, d=(a&&a.list||[]).find(x=>x.k===k); if(!d)return; const days=(a&&a.src)||[day(cur)];
+  const b=MICROS.breakdown(k,days,MK,microLookup), per=b.days>1?`в среднем за день (${b.days} дн.)`:'за день', top=d.st==='low'?MICROS.rich(k,self.FOODS,MK,self.MICRO,4):[];
+  const lim=d.t==='lim', bar=x=>`<i style="width:${b.list.length?Math.max(2,x.amt/b.list[0].amt*100):0}%"></i>`;
+  sheet(`<div class="sh"><h2>${esc(d.n)}</h2><button class="x" data-close2="1">✕</button></div>
+  <div class="mhero ${d.st}"><div><div class="mh-v">${b.list.length?fmtD2(b.totalDisp,b.dec):fmtA(d.amt)} <small>${d.u}</small></div><div class="mu">${per}</div></div><div class="mh-p"><b>${R(d.pct)}%</b><span class="mu">${lim?'от предела':'нормы'} ${d.norm} ${d.u}</span></div></div>
+  <div class="mu" style="margin:6px 2px 0">${esc(d.role[0].toUpperCase()+d.role.slice(1))}.${d.ul&&!lim?' Верхний предел '+d.ul+' '+d.u+'.':''}</div>
+  <h3 class="bdh">Откуда набралось ${b.days>1?'(в среднем за день)':'сегодня'}</h3>
+  ${b.list.length?`<div class="bd">${b.list.filter(x=>x.disp>0||x.pct>0).map(x=>`<div class="bdr"><span class="bde">${foodEmoji(x.n)}</span><div class="bdn"><div class="bdt"><span>${esc(x.n)}</span><b>${fmtD2(x.disp,b.dec)} ${d.u}</b></div><div class="bdb">${bar(x)}</div><div class="mu">${R(x.g)} ${isLiq({n:x.n})?'мл':'г'}${x.cnt>1?' · '+x.cnt+' записи':''}</div></div><span class="bdp">${x.pct}%</span></div>`).join('')}
+   <div class="bdr bdtot"><span class="bde">Σ</span><div class="bdn"><div class="bdt"><span>Итого</span><b>${fmtD2(b.totalDisp,b.dec)} ${d.u}</b></div></div><span class="bdp">100%</span></div></div>`
+   :`<div class="empty">${days.some(x=>x.length)?'В съеденном за день этого нутриента нет':'Нет записей за день'}</div>`}
+  ${b.nodata.length?`<div class="mu" style="margin-top:6px">Нет данных о составе: ${b.nodata.slice(0,5).map(esc).join(', ')}${b.nodata.length>5?'…':''}</div>`:''}
+  ${d.st==='low'?`<div class="tipbox">💡 ${esc(MICROS.gapAdvice(d,self.FOODS,MK,self.MICRO))}</div><h3 class="bdh sm">Где много (на порцию)</h3>${top.map(x=>`<div class="kv sm"><span>${esc(x.f.n)} <span class="mu">${R(x.g)} г</span></span><b>${fmtA(x.amt)} ${d.u}</b></div>`).join('')}`:''}`,2) }
 // ---------- советы ----------
 const PRO=[['куриная грудка отварная','куриной грудки'],['творог 5%','творога 5%'],['тунец консервированный','тунца в с/с'],['йогурт греческий','греческого йогурта']];
 const fdb=n=>self.FOODS.find(f=>f.n===n);
@@ -83,6 +93,20 @@ const NAVI=(()=>{ const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="curr
    recipes:sv('<path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM2.5 11h19M9 7c0-1.2 1-1.6 1-2.8M13 7c0-1.2 1-1.6 1-2.8"/>'),
    goals:sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'),
    more:sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')} })();
+// v1.21: эмодзи продукта по названию (для списков)
+const FEM=[[/кофе|капучино|латте|раф|американо|эспрессо|мокко|флэт/,'☕'],[/чай/,'🍵'],[/кола|лимонад|газиров|пепси|фанта|спрайт|добрый|тоник|энергетик/,'🥤'],[/сок|морс|компот|нектар|смузи/,'🧃'],[/пиво|сидр/,'🍺'],[/вино|шампан/,'🍷'],[/^вода|минерал/,'💧'],
+ [/сырник|блин|олад|панкейк|вафл/,'🥞'],[/пельмен|вареник|манты|хинкал|димсам/,'🥟'],[/пицц/,'🍕'],[/бургер|чизбургер/,'🍔'],[/шаурм|шаверм|ролл|буррито|лаваш с/,'🌯'],[/сэндвич|бутерброд|тост/,'🥪'],[/суп|борщ|щи|бульон|солянк|окрошк|уха|рассольник/,'🍲'],
+ [/салат|цезарь|винегрет/,'🥗'],[/яйц|омлет|яичниц/,'🍳'],[/курин|курица|индейк|цыпл|наггетс|крыл/,'🍗'],[/говядин|свинин|баранин|телятин|стейк|котлет|фарш|мясо|шашлык|колбас|сосиск|ветчин|бекон/,'🥩'],
+ [/рыба|лосос|семг|сёмг|форел|тунец|сельд|скумбр|треск|минтай|горбуш|кета|креветк|кальмар|суши/,'🐟'],[/сыр(?!ник|ок)/,'🧀'],[/творог|творож|скир/,'🥣'],[/молок|кефир|йогурт|ряженк|айран|снежок|простокваш|сливк/,'🥛'],
+ [/гречк|рис|плов|перлов|булгур|киноа|кускус|пшен/,'🍚'],[/овсян|каша|мюсли|гранол|хлопья/,'🥣'],[/макарон|паста|спагет|лапш|феттучин|пенне/,'🍝'],[/картоф|картошк|пюре|фри/,'🥔'],[/хлеб|батон|багет|лаваш|булк|лепешк|лепёшк/,'🍞'],
+ [/круассан/,'🥐'],[/торт|пирожн|чизкейк|десерт|кекс|маффин/,'🍰'],[/шоколад|сникерс|твикс|баунти|марс|конфет|батончик/,'🍫'],[/мороженое|пломбир/,'🍦'],[/печень|пряник|сушк|крекер/,'🍪'],[/орех|миндал|фундук|арахис|кешью|фисташ/,'🥜'],
+ [/мед|мёд|сахар|варенье|джем|сироп|сгущ/,'🍯'],[/масло/,'🧈'],[/банан/,'🍌'],[/яблок/,'🍎'],[/груш/,'🍐'],[/апельсин|мандарин|грейпфрут/,'🍊'],[/лимон/,'🍋'],[/клубник|малин|ягод|черник|вишн/,'🍓'],[/виноград|изюм/,'🍇'],[/арбуз|дын/,'🍉'],
+ [/персик|абрикос|нектарин/,'🍑'],[/ананас|манго|киви|плантан/,'🥭'],[/авокадо/,'🥑'],[/огур/,'🥒'],[/помидор|томат/,'🍅'],[/морков/,'🥕'],[/брокколи|капуст|цветная/,'🥦'],[/гриб|шампиньон/,'🍄'],[/перец|паприк/,'🫑'],[/кукуруз/,'🌽'],
+ [/фасол|горох|нут|чечевиц|соя|тофу/,'🫘'],[/протеин|гейнер/,'💪'],[/соус|кетчуп|майонез|горчиц/,'🥫']];
+function foodEmoji(n){ const s=String(n||'').toLowerCase().replace(/ё/g,'е'); for(const [re,e] of FEM)if(re.test(s))return e; return '🍽️' }
+const SVG_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const SVG_MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+const SVG_CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const LIQ=/^(вода|молоко|кефир|ряженка|снежок|айран|тан|сок|нектар|морс|компот|квас|пиво|вино|сидр|чай|кофе|какао|капучино|латте|раф|американо|лимонад|газировка|кола|добрый|энергетик|бульон|коктейль|смузи|йогурт питьевой)/;
 const isLiq=f=>!!(f&&(f.ml||/drink/.test(f.cat||'')||LIQ.test(String(f.n).toLowerCase())));
 const uL=it=>isLiq(it&&it.food)?'мл':'г';
@@ -99,13 +123,23 @@ let lastAdv={};
 function render(){ $('#dlabel').textContent=tab==='diary'||(tab==='stats'&&statMode==='day')?fmtD(cur):({menu:'Меню на неделю',stats:'Статистика',recipes:'Рецепты',goals:'Цели',more:'Ещё'})[tab];
   $('#prev').style.visibility=$('#next').style.visibility=(tab==='diary'||tab==='stats')?'visible':'hidden';
   $('#nav').innerHTML=[['diary','📒','Дневник'],['menu','🍽','Меню'],['stats','📊','Статистика'],['recipes','🍲','Рецепты'],['goals','🎯','Цели'],['more','⚙️','Ещё']].map(([k,i,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${NAVI[k]||''}<b>${i}</b>${n}</button>`).join('');
-  $('#app').innerHTML=({diary:vDiary,menu:vMenu,stats:vStats,recipes:vRecipes,goals:vGoals,more:vMore})[tab](); if(tab==='diary')animMicro(); if(!render.keep)window.scrollTo(0,0); render.keep=false }
+  document.body.classList.toggle('notab',tab!=='diary'); $('#app').innerHTML=({diary:vDiary,menu:vMenu,stats:vStats,recipes:vRecipes,goals:vGoals,more:vMore})[tab](); if(tab==='diary')animMicro(); if(!render.keep)window.scrollTo(0,0); render.keep=false }
+let ringSeen=false;
+function heroHtml(t,g){ const left=R(g.k-t.k), over=left<0, p=Math.min(1,g.k?t.k/g.k:0), sz=196, sw=16, r=(sz-sw)/2-2, C=2*Math.PI*r, off=C*(1-p), anim=!ringSeen; ringSeen=true;
+  const mp=(n,v,gg,col)=>`<div class="hm"><span>${n}</span><b>${R(v)}<small> / ${R(gg)} г</small></b><div class="tr"><i style="width:${Math.min(100,gg?v/gg*100:0)}%;background:${v>gg*1.1?'#ff8a80':col}"></i></div></div>`;
+  return `<section class="hero"><div class="hrow"><div class="hstat"><b>${R(t.k)}</b><span>съедено</span></div>
+   <div class="hring${over?' over':''}"><svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><defs><linearGradient id="hrg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9ffe6"/></linearGradient></defs>
+    <circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="${sw}"/>
+    <circle class="ringp${anim?' anim':''}" cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="${over?'#ff8a80':'url(#hrg)'}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${C}" style="--c:${C};stroke-dashoffset:${p>0?off:C}" transform="rotate(-90 ${sz/2} ${sz/2})"/></svg>
+    <div class="hc"><div class="hv">${Math.abs(left)}</div><div class="hl">${over?'ккал перебор':'ккал осталось'}</div></div></div>
+   <div class="hstat"><b>${R(g.k)}</b><span>цель</span></div></div>
+   <div class="hmac">${mp('Белки',t.p,g.p,'#7fb2ff')}${mp('Жиры',t.f,g.f,'#ffd166')}${mp('Углеводы',t.c,g.c,'#d5b3ff')}</div></section>` }
 function vDiary(){ const L=day(cur), t=tot(L), g=S.goals, w=S.water[cur]||0; const adv=advice(L,g,{water:w}); lastAdv.day=adv;
-  let h=`<div class="card">${summary(t,g)}</div>`+calHtml()+diaryMicro(L);
-  h+=`<div class="card">`+MEALS.map(m=>{ const es=L.filter(e=>e.meal===m), mt=tot(es);
-    return `<div class="meal"><div class="mh">${MI[m]} ${m[0].toUpperCase()+m.slice(1)} <span class="mu">${es.length?R(mt.k)+' ккал':''}</span><button class="add" data-addm="${m}">＋</button></div>`+
-     es.map(e=>`<div class="it il" data-edit="${e.id}"><span class="n">${esc(e.name)}</span><span class="mu">${R(e.g)}г</span><span class="mac">${R(e.p)}·${R(e.f)}·${R(e.c)}</span><span class="k">${R(e.k)}</span></div>`).join('')+`</div>` }).join('')+`</div>`;
-  if(S.set.water) h+=`<div class="card row wrow"><b>💧 ${w}<span class="mu"> / ${g.w} мл</span></b><div class="wt sp">${Array.from({length:Math.ceil(g.w/250)},(_,i)=>`<i class="${i<w/250?'f':''}"></i>`).join('')}</div><button class="btn s sm" data-water="-250">−</button><button class="btn sm" data-water="250">＋250</button></div>`;
+  let h=heroHtml(t,g)+calHtml()+diaryMicro(L);
+  h+=MEALS.map((m,mi)=>{ const es=L.filter(e=>e.meal===m), mt=tot(es);
+    return `<div class="card mealc meal m${mi}"><div class="mh"><span class="mico">${MI[m]}</span><span class="mht">${m[0].toUpperCase()+m.slice(1)}<span class="mu">${es.length?R(mt.k)+' ккал · '+es.length+' '+pl(es.length,'продукт','продукта','продуктов'):'пока пусто'}</span></span><button class="add" data-addm="${m}" aria-label="Добавить в ${m}">${SVG_PLUS}</button></div>`+
+     es.map(e=>`<div class="it il" data-edit="${e.id}"><span class="fe">${foodEmoji(e.name)}</span><span class="n"><b>${esc(e.name)}</b><span>${R(e.g)} ${isLiq({n:e.name})?'мл':'г'} · Б ${R(e.p)} · Ж ${R(e.f)} · У ${R(e.c)}</span></span><span class="mac" hidden>${R(e.p)}·${R(e.f)}·${R(e.c)}</span><span class="k">${R(e.k)}<small>ккал</small></span></div>`).join('')+`</div>` }).join('');
+  if(S.set.water) h+=`<div class="card wrow water"><div class="wv"><span class="mu">💧 Вода</span><b>${w}<span class="mu" style="display:inline;font-size:.9rem;font-weight:600"> / ${g.w} мл</span></b><div class="wt">${Array.from({length:Math.ceil(g.w/250)},(_,i)=>`<i class="${i<w/250?'f':''}"></i>`).join('')}</div></div><button class="rbtn" data-water="-250" aria-label="Минус 250 мл">−</button><button class="rbtn p" data-water="250">+250</button></div>`;
   const th=tipsHtml(L,g); return h+advHtml(adv,'day',th,lastAdv.tips?lastAdv.tips.length:0) }
 // календарь: неделя (всегда) / месяц (по ▾); точка — статус дня по калориям
 let calM=null; const MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -125,7 +159,7 @@ function calClick(d){ if(d.cal){cur=d.cal;render.keep=true;render();return true}
   if(d.calm){ if(S.set.cal){const f=monOf(calM);f.setMonth(f.getMonth()+ +d.calm);calM=dk(f)} else cur=addD(cur,7*d.calm); render.keep=true;render();return true } return false }
 const SHORT={A:'Вит. A',D:'Вит. D',E:'Вит. E',K:'Вит. K',C:'Вит. C',B1:'B1',B2:'B2',B3:'B3 (PP)',B5:'B5',B6:'B6',B7:'B7 биотин',B9:'B9 фолаты',B12:'B12',Ch:'Холин',Ca:'Кальций',P:'Фосфор',Mg:'Магний',K_:'Калий',Na:'Натрий',Fe:'Железо',Zn:'Цинк',Cu:'Медь',Mn:'Марганец',Se:'Селен',I:'Йод',Cr:'Хром',Fib:'Клетчатка',O3:'Омега-3',Sug:'Сахара',Chol:'Холестерин'};
 let microPrev={};
-function diaryMicro(L){ const a=MICROS.analyze([L],S.prof,MK,microLookup); lastAdv.micro=a; const low=a.list.filter(d=>d.st==='low').length, over=a.list.filter(d=>d.st==='over').length, ok=a.list.length-low-over;
+function diaryMicro(L){ const a=MICROS.analyze([L],S.prof,MK,microLookup); a.src=[L]; lastAdv.micro=a; const low=a.list.filter(d=>d.st==='low').length, over=a.list.filter(d=>d.st==='over').length, ok=a.list.length-low-over;
   const order=MICROS.norms(S.prof).map(d=>d.k), list=order.map(k=>a.list.find(d=>d.k===k));
   return `<details class="card col dm" data-k="d_micro" ${S.set.d_micro?'open':''}><summary class="row"><h2 class="sp">🧪 Витамины и минералы <span class="chev">▾</span></h2><span class="mu" id="dmsum">${L.length?`<b class="lo">дефицит ${low}</b> · норма ${ok}${over?` · <b class="hi">избыток ${over}</b>`:''}`:'нет записей'}</span></summary>
   <div class="dmg">${list.map(d=>{ const w=Math.min(100,d.pct); return `<div class="dmr ${d.st}" data-mic="${d.k}"><span class="n">${SHORT[d.k]||esc(d.n)}</span><span class="b"><i data-w="${w}" style="width:${microPrev[d.k]!=null?microPrev[d.k]:0}%"></i><em>${R(d.pct)}%</em></span><span class="a">${R(d.amt)}/${R(d.norm)} ${d.u}</span></div>` }).join('')}</div>
@@ -302,21 +336,22 @@ function sheet(html,n){ const s=$(n===2?'#sheet2':'#sheet'); $(n===2?'#sbody2':'
 function closeSheet(n){ $(n===2?'#sheet2':'#sheet').classList.remove('on'); micCancel() }
 let V={items:[],mode:'diary',meal:null}; // голосовой ввод
 function openVoice(meal,mode){ if(typeof AIP!=='undefined'&&!window.__KBJU_NOAI&&!S.set.aiOff)AIP.warm(); V={items:[],mode:mode||'diary',meal:meal||null}; renderVoice(); if(isIOS){ const t=$('#vt'); if(t)try{t.focus()}catch(e){} } }
-function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'«500 грамм риса, 400 грамм говядины, 2 моркови, луковица, 3 ложки масла»':'«на завтрак два яйца и кофе с молоком, на обед 200 грамм гречки и куриная грудка»';
-  sheet(`<div class="sh"><h2>${rm?'Ингредиенты голосом':'Что ты съел?'}</h2><button class="x" data-close="1">✕</button></div>
-  ${KBD()?`<div class="hint kbdh">🎤 Диктуй <b>кнопкой микрофона на клавиатуре</b> (справа внизу) — потом «Разобрать».<br><span class="mu">Можно подряд: «порция гречки 277 г, банка колы Добрый 0,33».</span><br><button class="chip" data-srretry="1">🎙️ попробовать микрофон приложения ещё раз</button></div>`:`<button class="mic" id="mic" data-mict="vt" data-mica="parse" aria-label="Микрофон">🎙️</button><div class="mu" style="text-align:center" id="mst">${SR?'Нажми и говори':'Нажми 🎙️ или 🎤 на клавиатуре'}</div>
-  ${!SR||isIOS?`<div class="hint">📱 Надёжнее всего на iPhone: 🎤 <b>на клавиатуре</b> — диктовка не обрывается, потом «Разобрать».</div>`:''}`}
-  ${rm?'':`<label class="btn s w phb">📷 Сфотографировать продукт, этикетку или блюдо<input type="file" id="phin" accept="image/*" hidden></label>`}
-  <textarea id="vt" class="${KBD()?'big':''}" placeholder="${ex}"></textarea><div class="row" style="margin-top:6px">${rm?'':`<select id="vmeal" style="width:auto"><option value="">авто: ${cur===dk()?KP.defaultMeal():'обед'} (или по фразе)</option>${MEALS.map(m=>`<option ${V.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<button class="btn sp" id="vparse">Разобрать</button></div>
-  <div id="vres" style="margin-top:10px"></div>`); }
+function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'500 г риса, 400 г говядины, 2 моркови, луковица…':'Например: гречка 200 г, куриная грудка 150 г, кола 0,33';
+  const kb=KBD(), mode=micMode();
+  sheet(`<div class="sh"><h2>${rm?'Ингредиенты':'Что съели?'}</h2><button class="x" data-close="1" aria-label="Закрыть">✕</button></div>
+  ${kb?`<div class="hint kbdh"><span class="ki">🎤</span><span>Диктуй <b>кнопкой микрофона на клавиатуре</b> — потом «Разобрать». <button class="lnk" data-srretry="1">Микрофон приложения</button></span></div>`
+   :`<div class="voice"><button class="mic" id="mic" data-mict="vt" data-mica="parse" aria-label="Микрофон">${SVG_MIC}</button><div class="mst" id="mst">${mode==='kbd'?'Нажми 🎤 на клавиатуре и диктуй':'Нажми и говори — остановлю сам после паузы'}</div></div>`}
+  <div class="card composer"><textarea id="vt" class="${kb?'big':''}" placeholder="${ex}"></textarea>
+   <div class="ctools">${rm?'':`<label class="tool phb" aria-label="Фото еды или этикетки">${SVG_CAM}<input type="file" id="phin" accept="image/*" hidden></label><select id="vmeal" aria-label="Приём пищи"><option value="">Авто: ${cur===dk()?KP.defaultMeal():'обед'}</option>${MEALS.map(m=>`<option ${V.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<button class="btn" id="vparse">Разобрать</button></div></div>
+  <div id="vres" style="margin-top:12px"></div>`); }
 function renderItems(){ const el=$('#vres'); if(!el)return; if(!V.items.length){el.innerHTML='';return} const rm=V.mode==='recipe'; V.items.forEach(warnOf);
   const t=tot(V.items.filter(i=>i.food));
-  el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'}${it.ai?'<span class="aitag" title="разобрано ИИ">ИИ</span>':''} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
+  el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><span class="fe">${it.food?foodEmoji(it.food.n):'❓'}</span><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'}${it.ai?'<span class="aitag" title="разобрано ИИ">ИИ</span>':''} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
    <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>
    ${it.food?`<div class="mu" style="margin-top:4px">${chips(it)} <span>«${esc(it.raw)}»</span></div>`:''}${it.note?`<div class="mu inote">🍽 ${esc(it.note)}</div>`:''}${it.fix&&it.fix.length?`<div class="mu ifix">✏️ исправлено: ${esc(it.fix.join(', '))}</div>`:''}<div class="iwarn"${it.warn?'':' hidden'}>${esc(it.warn||'')}</div>
    ${!it.food?`<div class="cands"><span class="mu">${it.cands&&it.cands.length?'Похожее: ':'В базе нет. '}</span>${(it.cands||[]).map((c,j)=>`<button class="chip" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">найти / добавить…</button></div>`:''}
    ${it.unsure&&it.cands&&it.cands.length>1?`<div class="cands"><span class="mu">Точно? </span>${it.cands.map((c,j)=>`<button class="chip${j===0?' on':''}" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">другое…</button></div>`:''}</div>`).join('')+
-   `<div class="card" style="margin-top:6px"><div class="kv"><span>Итого</span><span><b>${R(t.k)}</b> ккал · ${chips(t)}</span></div><div class="row" style="margin-top:8px">${rm?'':`<select id="vall" style="width:auto" aria-label="Приём для всех"><option value="">приём: как в строках</option>${MEALS.map(m=>`<option value="${m}">всё → ${m}</option>`).join('')}</select>`}<button class="btn sp" data-vsave="1">${rm?'Готово':'✅ Добавить всё'+(V.items.filter(i=>i.food).length>1?' ('+V.items.filter(i=>i.food).length+')':'')}</button></div></div>` }
+   `<div class="vtot"><div class="kv"><span>Итого</span><span><b>${R(t.k)}</b> ккал · ${chips(t)}</span></div><div class="row" style="margin-top:8px">${rm?'':`<select id="vall" style="width:auto" aria-label="Приём для всех"><option value="">по строкам</option>${MEALS.map(m=>`<option value="${m}">всё → ${m}</option>`).join('')}</select>`}<button class="btn sp" data-vsave="1">${rm?'Готово':'✅ Добавить всё'+(V.items.filter(i=>i.food).length>1?' ('+V.items.filter(i=>i.food).length+')':'')}</button></div></div>` }
 const CHP={}; function loadChain(m){ return CHP[m.s]||(CHP[m.s]=Promise.all(m.f.map(f=>fetch('cdata/'+f).then(r=>{ if(!r.ok)throw new Error(r.status); return r.json() }))).then(parts=>KP.chainAdd(m,parts)).catch(e=>{ delete CHP[m.s]; throw e })) }
 function doParse(text){ const need=doParse.skip?[]:KP.chainNeeds(text); if(need.length){ mst&&mst('Загружаю '+need.map(m=>'«'+m.sh+'»').join(', ')+'…'); Promise.all(need.map(loadChain)).then(()=>{ mst&&mst(SR?'Нажми и говори':''); doParse(text) },()=>{ toast('Меню места не загрузилось — считаю по общей базе'); doParse.skip=true; try{doParse(text)}finally{doParse.skip=false} }); return }
   const mealSel=$('#vmeal')&&$('#vmeal').value;
@@ -329,7 +364,7 @@ function doParse(text){ const need=doParse.skip?[]:KP.chainNeeds(text); if(need.
 function aiTry(text,mealSel){ if(doParse.local||V.mode==='recipe'||window.__KBJU_NOAI||S.set.aiOff||typeof AIP==='undefined'||navigator.onLine===false||KP.chainIn(text))return false;
   const tok=doParse.tok=(doParse.tok||0)+1, V0=V, el=$('#vres'); if(el&&!V.items.length)el.innerHTML='<div class="aibusy"><span class="spin"></span>Разбираю…</div>'; const vp=$('#vparse'); if(vp)vp.disabled=true;
   const done=()=>{ const b=$('#vparse'); if(b)b.disabled=false; const w=document.querySelector('#vres .aibusy'); if(w)w.remove() };
-  AIP.call(text).then(list=>{ if(tok!==doParse.tok||V!==V0)return; done(); const meal=mealSel||V.meal||(cur===dk()?KP.defaultMeal():'обед'); const r=AIP.toItems(KP,index(),list,meal); if(mealSel)r.forEach(x=>x.meal=mealSel); V.items=V.items.concat(r); renderItems() },
+  const pre=AIP.take&&AIP.take(text); (pre?Promise.resolve(pre):AIP.call(text)).then(list=>{ if(tok!==doParse.tok||V!==V0)return; done(); const meal=mealSel||V.meal||(cur===dk()?KP.defaultMeal():'обед'); const r=AIP.toItems(KP,index(),list,meal); if(mealSel)r.forEach(x=>x.meal=mealSel); V.items=V.items.concat(r); renderItems() },
     e=>{ if(tok!==doParse.tok||V!==V0)return; done(); console.warn('[kbju] ИИ-разбор недоступен, считаю локально:',e&&e.message); doParse.local=true; try{doParse(text)}finally{doParse.local=false} });
   return true }
 function dishCalcV(){ const d=V.dish, x=DICT.dishCalc(d,COOK,MK); d.calc=x; const eat=d.eat==null?x.cooked:Math.min(d.eat,x.cooked||d.eat); d.eatG=eat; const m=eat/100; d.part={k:x.k*m,p:x.p*m,f:x.f*m,c:x.c*m}; return x }
@@ -359,38 +394,41 @@ function recalc(it){ if(it.food)Object.assign(it,KP.nutr(it.food,it.g)) }
 // предохранитель: > 3000 ккал в позиции или «напиток» > 60 ккал/100 мл
 function warnOf(it){ it.warn=''; if(!it.food)return; if(it.k>3000)it.warn='⚠️ '+R(it.k)+' ккал в одной позиции — проверь количество'; else if(it.food.k>60&&KP.isSoft(it.food))it.warn='⚠️ '+R(it.food.k)+' ккал на 100 мл — для такого напитка многовато, проверь'; return it.warn }
 const bigOk=list=>{ const b=list.filter(i=>i.food&&i.k>3000); return !b.length||confirm(b.map(i=>i.food.n+' — '+R(i.k)+' ккал').join('\n')+'\n\nОчень много для одной позиции. Записать так?') };
-// Микрофон-переключатель (iOS-устойчивый): 1-е нажатие — старт, 2-е — ВСЕГДА стоп.
-// Сессии continuous=false; управляемый перезапуск, пока пользователь не нажал «стоп» (лимит + backoff).
-// Финальный и промежуточный текст сразу пишется в поле — ничего не теряется. Сторож 8 с. Ошибки → понятные сообщения; в PWA при сбое — диктовка клавиатуры.
+// v1.21.0 Микрофон: одно нажатие — запись, остановка сама после паузы (или вторым нажатием), затем сразу разбор.
+// iPhone (и где нет Web Speech): MediaRecorder + VAD → сервер /transcribe (xAI Speech-to-Text). Остальные — Web Speech (mic.js) с авто-стопом и дедупликацией.
 const STANDALONE=!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
-const MIC={on:false,target:null,btn:null,fails:0,t0:0,eng:null};
-// iOS не даёт webkitSpeechRecognition веб-приложениям с экрана «Домой» (service-not-allowed). Пробуем; при отказе запоминаем и даём диктовку клавиатуры
-const KBD=()=>!!(isIOS&&STANDALONE&&S.set.srNo);
+const MIC={on:false,busy:false,target:null,btn:null,fails:0,t0:0,eng:null,rec:null,mode:'',act:''};
+const recOK=()=>!!(typeof RECX!=='undefined'&&RECX.supported()&&typeof AIP!=='undefined'&&navigator.onLine!==false&&!window.__KBJU_NOREC&&S.set.micEng!=='browser');
+// диктовка клавиатуры — только если ни запись, ни распознавание браузера недоступны
+const KBD=()=>!!(isIOS&&STANDALONE&&S.set.srNo&&!recOK());
+function micMode(){ if(recOK())return 'rec'; if(SR&&!(isIOS&&STANDALONE&&S.set.srNo))return 'sr'; return 'kbd' }
 function mlog(ev){ if(!S.set.micdbg)return; const el=$('#micdbg'); if(!el)return; const t=MIC.t0?((Date.now()-MIC.t0)/1000).toFixed(1):'0.0';
   mlog.l=(mlog.l||[]).concat(t+'s '+ev).slice(-10); el.textContent='🎙 '+mlog.l.join(' · '); el.style.display='block' }
 function mst(t){ const st=$('#mst'); if(st)st.textContent=t; else if(t)toast(t) }
 function micKbd(target,why,keep){ if(!keep)micReset(); const el=$('#'+target); if(el){ el.focus(); try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){} }
   mst((why?why+'. ':'')+'Нажми 🎤 на клавиатуре iPhone и диктуй'); toast((why?why+'. ':'')+'Используй 🎤 на клавиатуре iPhone'); mlog('fallback:kbd') }
-function micPanel(show,why){ let p=$('#micctl'); const st=$('#mst'); if(!p&&st){ st.insertAdjacentHTML('afterend','<div id="micctl" class="micctl"></div>'); p=$('#micctl') } if(!p)return;
-  p.innerHTML=show?`<div class="mu">${why?esc(why)+'. ':''}Текст сохранён — можно поправить в поле.</div><div class="row"><button class="btn sp" data-micnext="1">Дальше 🎙</button><button class="btn" data-micdone="1">Готово ✓</button></div>`:''; p.style.display=show?'block':'none' }
-function micEng(){ return MIC.eng||(MIC.eng=MICX.Mic({SR,log:mlog,status:mst,ui:on=>{MIC.on=on;micUI(); if(on)micPanel(false)},
-  set:t=>{ const el=$('#'+MIC.target); if(!el)return; el.value=t; el.dispatchEvent(new Event('input',{bubbles:true})) },
-  pause:why=>{ MIC.paused=true; mst((why?why+'. ':'')+'Пауза — «Дальше 🎙» продолжит, «Готово» — разобрать'); micPanel(true,why) },
-  fatal:(c,m)=>{ MIC.fails++; if(STANDALONE&&isIOS&&/service-not-allowed/.test(c)){ S.set.srNo=1; save() } if(STANDALONE||/service-not-allowed|language/.test(c))micKbd(MIC.target,m,true); else mst(m+' — или 🎤 на клавиатуре') }})) }
-// done вызывается только по «Готово» — разбор всего текста поля (с правками пользователя)
-function micStart(target,btn,done){ const E=micEng();
-  if(MIC.on){ mlog('tap:stop'); E.stop(); return }
-  if(E.paused&&MIC.target===target){ micNext(); return }
-  if(KBD()){ micKbd(target,''); return }
-  if(!SR){ micKbd(target,'Распознавание речи не поддерживается'); return }
-  if(MIC.fails>=2&&STANDALONE){ micKbd(target,'Микрофон в режиме приложения не работает'); return }
-  const el=$('#'+target); Object.assign(MIC,{target,btn,t0:Date.now(),paused:false}); mlog.l=[]; mlog('tap:start'+(STANDALONE?' pwa':''));
-  E.start(el?el.value:'',t=>{ MIC.paused=false; micPanel(false); const f=$('#'+target); done(((f&&f.value)||t||'').trim()) }) }
-function micNext(){ const el=$('#'+MIC.target); MIC.paused=false; micPanel(false); micEng().resume(el?el.value:null) }
-function micDone(){ micEng().stop() }
-function micReset(){ if(MIC.eng)MIC.eng.cancel(); MIC.on=false; MIC.paused=false; micPanel(false); micUI() }
-function micUI(){ document.querySelectorAll('.micb,.mic').forEach(b=>b.classList.toggle('on',MIC.on&&b===MIC.btn)) }
-function micCancel(){ if(MIC.on||MIC.paused)micReset() }
+function micPanel(){ const p=$('#micctl'); if(p){ p.innerHTML=''; p.style.display='none' } }
+function micErr(c,m){ MIC.fails++; if(/^(not-allowed|audio-capture)$/.test(c)){ toast(m); return } if(MIC.mode==='sr'&&STANDALONE&&isIOS&&/service-not-allowed/.test(c)){ S.set.srNo=1; save() }
+  if(MIC.mode==='sr'&&(STANDALONE||/service-not-allowed|language/.test(c)))micKbd(MIC.target,m,true); else toast(m) }
+function micEng(){ return MIC.eng||(MIC.eng=MICX.Mic({SR,ios:isIOS,log:mlog,status:mst,ui:on=>{MIC.on=on;micUI()},
+  set:t=>{ const el=$('#'+MIC.target); if(!el)return; el.value=t; el.dispatchEvent(new Event('input',{bubbles:true})) }, fatal:micErr})) }
+function recEng(){ return MIC.rec||(MIC.rec=RECX.Rec({log:mlog,status:mst,ui:on=>{MIC.on=on;micUI()},busy:b=>{MIC.busy=b;micUI()},fatal:micErr,
+  level:v=>{ const b=MIC.btn; if(b)b.style.setProperty('--lv',Math.min(1,v*14).toFixed(2)) },
+  transcribe:(blob,fmt)=>AIP.transcribe(blob,fmt,MIC.act==='parse'&&!S.set.aiOff&&V&&V.mode!=='recipe')})) }
+// done(текст) — после авто-стопа или второго нажатия; разбирается весь текст поля (с правками пользователя)
+function micStart(target,btn,done,act){
+  if(MIC.busy){ toast('Распознаю…'); return }
+  if(MIC.on){ mlog('tap:stop'); (MIC.mode==='rec'?recEng():micEng()).stop(); return }
+  const mode=micMode(); if(mode==='kbd'){ micKbd(target,SR?'':'Распознавание речи не поддерживается'); return }
+  const el=$('#'+target); Object.assign(MIC,{target,btn,mode,act:act||'',t0:Date.now()}); mlog.l=[]; mlog('tap:start:'+mode+(STANDALONE?' pwa':''));
+  const fin=()=>{ const f=$('#'+target); done(((f&&f.value)||'').trim()) };
+  if(mode==='rec'){ recEng().start(text=>{ if(!text)return; const f=$('#'+target); if(f){ const old=f.value.trim(); f.value=old?old+' '+text:text; f.dispatchEvent(new Event('input',{bubbles:true})) } fin() }); return }
+  micEng().start(el?el.value:'',t=>{ if(t&&t.trim())fin() }) }
+function micNext(){ const b=MIC.btn; if(MIC.target&&b)b.click() }
+function micDone(){ if(MIC.on)(MIC.mode==='rec'?recEng():micEng()).stop() }
+function micReset(){ if(MIC.eng)MIC.eng.cancel(); if(MIC.rec)MIC.rec.cancel(); MIC.on=false; MIC.busy=false; micPanel(); micUI() }
+function micUI(){ document.querySelectorAll('.micb,.mic').forEach(b=>{ const me=b===MIC.btn; b.classList.toggle('on',MIC.on&&me); b.classList.toggle('busy',MIC.busy&&me); if(!(MIC.on&&me))b.style.removeProperty('--lv') }) }
+function micCancel(){ if(MIC.on||MIC.busy)micReset() }
 const micBtn=(target,act)=>`<button class="micb" data-mict="${target}" data-mica="${act}" aria-label="Диктовать">🎙️</button>`;
 const pl=(n,a,b,c)=>{n=Math.abs(n)%100;const m=n%10;return n>10&&n<20?c:m===1?a:m>1&&m<5?b:c};
 function saveVoice(){ const ok=V.items.filter(i=>i.food&&i.g>0), miss=V.items.filter(i=>!i.food); if(miss.length&&!confirm('Не нашлось: '+miss.map(i=>'«'+i.text+'»').join(', ')+'. Записать остальное без них?'))return; if(!ok.length){toast('Нечего сохранять — выбери продукт');return} if(!bigOk(ok))return;
@@ -559,7 +597,7 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
   if(d.close){closeSheet();return} if(d.close2){scanStop&&scanStop();closeSheet(2);return}
   if(d.srretry){ delete S.set.srNo; save(); MIC.fails=0; renderVoice(); return }
   if(d.micnext){ micNext(); return } if(d.micdone){ micDone(); return }
-  if(d.mict){ const act=d.mica; micStart(d.mict,t,v=>{ if(act==='parse'){ if(v){V.items=[];doParse(v)} } else if(act==='dict'){ if(v)dictRun(v) } else if(act==='search'){ showRes() } else if(act==='phsearch'){ phSync(); phSuggest() } }); return } if(d.xsave&&V&&V.dish){ dishSave(); return } if(t.id==='vparse'){ micCancel(); const v=$('#vt').value; if(v.trim()){V.items=[];doParse(v)} return }
+  if(d.mict){ const act=d.mica, mb=t.closest('[data-mict]')||t; micStart(d.mict,mb,v=>{ if(act==='parse'){ if(v){V.items=[];doParse(v)} } else if(act==='dict'){ if(v)dictRun(v) } else if(act==='search'){ showRes() } else if(act==='phsearch'){ phSync(); phSuggest() } },act); return } if(d.xsave&&V&&V.dish){ dishSave(); return } if(t.id==='vparse'){ micCancel(); const v=$('#vt').value; if(v.trim()){V.items=[];doParse(v)} return }
   if(d.idel){V.items.splice(+d.idel,1);renderItems();return}
   if(d.iadd!=null){ const i=+d.iadd, it=V.items[i]; if(!it||!it.food||!(it.g>0)){toast('Сначала выбери продукт');return} if(!bigOk([it]))return; addDiary([it]); V.items.splice(i,1); render(); toast(`＋ ${it.food.n} ${R(it.g)} ${uL(it)} · ${R(it.k)} ккал → ${it.meal}`); if(V.items.length)renderItems(); else closeSheet(); return }
   if(d.pick){ const i=+d.pick, it=V.items[i]; openPicker(it.food?'':it.text,f=>{it.food=f; it.unsure=false; it.fix=(it.fix||[]).filter(x=>x[0]!=='«'); it.note=''; if(!it.num&&!it.unit)it.g=KP.grams(f,null,null,1); recalc(it); renderItems()},it.alts); return }

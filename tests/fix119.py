@@ -6,7 +6,7 @@ TZ=datetime.timezone(datetime.timedelta(hours=7))
 def at(h,m=0): return datetime.datetime(2026,12,1,h,m,tzinfo=TZ)
 SEED={"days":{"2026-11-30":[{"id":"old1","meal":"обед","name":"борщ","g":300,"k":171,"p":8,"f":9,"c":15,"k100":57,"p100":2.7,"f100":3,"c100":5},{"id":"old2","meal":"ужин","name":"гречка","g":200,"k":220,"p":8.4,"f":2.2,"c":42.6,"k100":110,"p100":4.2,"f100":1.1,"c100":21.3}]},"water":{"2026-11-30":1500},"recipes":[{"id":"r1","name":"мой плов","syn":[],"yield":1000,"servings":4,"ings":[{"n":"рис","g":300,"k":119,"p":2.5,"f":0.4,"c":26.3}]}],"custom":[],"used":{"гречка":3},"goals":{"k":2300,"p":150,"f":70,"c":250,"w":2000},"prof":{"sex":"m","w":90,"h":185,"a":40,"act":1.375,"goal":"keep"},"set":{"water":True},"v":1}
 FAKE='''window.__sr={created:0,started:0}; window.__chunks=[]; window.__srErr=null;
-class FakeSR{constructor(){window.__sr.created++}
+window.__KBJU_NOREC=1;class FakeSR{constructor(){window.__sr.created++}
  start(){window.__sr.started++; this._alive=true; if(window.__srErr){ const e=window.__srErr; setTimeout(()=>{this.onerror&&this.onerror({error:e}); this._alive=false; this.onend&&this.onend()},30); return }
   const t=window.__chunks.shift(); if(t==null){ this._t=setTimeout(()=>{this.onerror&&this.onerror({error:'no-speech'}); this._end()},700); return }
   setTimeout(()=>this._alive&&this.onresult&&this.onresult({results:[Object.assign([{transcript:t.slice(0,Math.ceil(t.length/2))}],{isFinal:false})]}),80);
@@ -36,10 +36,10 @@ async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=3,locale='ru-RU',timezone_id='Asia/Novosibirsk',has_touch=True,is_mobile=True)
-    await c.add_init_script(FAKE); await c.add_init_script('if(!localStorage.getItem("kbju.v1"))localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')')
+    await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); await c.add_init_script('if(!localStorage.getItem("kbju.v1"))localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')')
     pg=await c.new_page(); pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
     await pg.clock.set_fixed_time(at(13,0)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    chk('v1.19.2' in await pg.inner_text('#ver'),'версия 1.19.2')
+    chk('v1.21.0' in await pg.inner_text('#ver'),'версия 1.21.0')
     for t in PHR:
       r=await parse(pg,t); res['phrases'].append([t,r]); print(t,'=>',[(x['n'],x['g'],x['u'],x['k'],x['meal'],x['warn']) for x in r])
       if t.startswith('гречка 277гп'):
@@ -109,7 +109,7 @@ async def main():
     await pg.fill('#vt','Порция гречки 277 г, банка Кока-Колы «Добрый» 0,33.'); await pg.click('#vparse'); await pg.wait_for_timeout(250)
     await pg.screenshot(path=OUT+'8-iphone-pwa-keyboard-mode.png'); r=await rows(pg); chk([(x['n'],x['g']) for x in r]==[('гречка','277'),('Добрый Кола','330')],'iOS-PWA: текст с клавиатуры разобран')
     await c.close(); await b.close()
-  chk(not errs,'ошибок в консоли нет: '+str(errs[:3]))
+  errs=[e for e in errs if 'ERR_CONNECTION_REFUSED' not in e]; chk(not errs,'ошибок в консоли нет: '+str(errs[:3]))
   json.dump(res,open('/workspace/kbju-fix/e2e_result.json','w'),ensure_ascii=False,indent=1)
   bad=[m for o,m in res['checks'] if not o]; print('\n%d checks, %d failed'%(len(res['checks']),len(bad)))
 asyncio.run(main())

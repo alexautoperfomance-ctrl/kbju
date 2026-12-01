@@ -1,44 +1,72 @@
-// Микрофон (iOS Safari/PWA). 1-е нажатие — старт, 2-е — «Готово» (только тогда разбор).
-// iOS: webkitSpeechRecognition завершается после фразы/паузы, а start() вне жеста пользователя отклоняется.
-// Поэтому: (1) текст КАЖДОЙ сессии хранится отдельно и никогда не затирается (результаты новой сессии идут с индекса 0);
-// (2) перезапуск пробуем сразу в onend; если отказ/ошибка — пауза: текст остаётся в поле, кнопка «Дальше 🎙» продолжает (жест);
-// (3) ничего не разбирается само — только по «Готово».
+// v1.21.0 — микрофон. Причина зависаний до v1.20: движок НАМЕРЕННО не останавливался (перезапуск сессии в каждом onend,
+// сторож 6×8 с, «тишина» 10 мин), а iOS 26 то не присылает onend, то в новой сессии повторяет хвост прошлой фразы
+// и шлёт исправленную гипотезу отдельным результатом — отсюда «Курица гриль на гриле … Гре» и вечное «Слушаю…».
+// Теперь: одна запись на нажатие, авто-стоп после паузы (VAD/тишина ~1,8 с), жёсткий лимит, стоп без ожидания onend,
+// поздние события отброшены, промежуточный текст дедуплицируется, после стопа — сразу разбор.
 (function(G){
 const ERR={'no-speech':'','aborted':'','audio-capture':'Микрофон недоступен (занят другим приложением?)','not-allowed':'Нет доступа к микрофону — разреши в Настройки → Safari → Микрофон',
  'service-not-allowed':'Распознавание речи недоступно в этом режиме iOS','network':'Нет сети для распознавания речи','language-not-supported':'Русский язык распознавания недоступен'};
-const HARD=/not-allowed|service-not-allowed|language-not-supported|audio-capture|network/;
-function Mic(o){ const st=o.setTimeout||((f,d)=>setTimeout(f,d)), ct=o.clearTimeout||(t=>clearTimeout(t)), now=o.now||Date.now, WD=o.wd||8000, IDLE=o.idle||600000, WDN=o.wdn||6, MAX=o.max||400, log=o.log||(()=>{});
-  const M={on:false,paused:false,sr:null,base:'',S:[],done:null,wd:null,retried:false,heard:0,n:0,fails:0,wdn:0};
-  const text=()=>[M.base].concat(M.S.map(s=>(s.fin+' '+s.tmp))).map(s=>(s||'').trim()).filter(Boolean).join(' ').replace(/\s+/g,' ');
-  const write=()=>o.set(text());
-  function kick(){ ct(M.wd); if(!M.on)return; M.wd=st(()=>{ if(!M.on)return; log('watchdog');
-      // v1.19: не сдаёмся после одного повтора — тихо перезапускаем до WDN раз подряд (паузы в речи не останавливают запись)
-      M.wdn++; if(M.wdn<WDN){ M.retried=true; log('retry'+M.wdn); kill(); if(!session())again(); return }
-      M.fails++; pause('Микрофон не ответил') },WD) }
-  // перезапуск отклонён (iOS вне жеста) — ещё две попытки через 0,25 и 1 с, потом «Дальше»
-  function again(k){ k=k||0; if(!M.on)return; if(k>=2){ pause(); return } M.rt=st(()=>{ M.rt=null; if(!M.on||M.sr)return; if(!session())again(k+1) },k?1000:250) }
-  function kill(){ if(M.bt){(o.clearTimeout||clearTimeout)(M.bt);M.bt=null} if(M.rt){ct(M.rt);M.rt=null} M.empty=0; const r=M.sr; M.sr=null; if(r){ try{r.abort()}catch(e){} } }
-  // true — сессия запущена; false — отказ (нужен жест пользователя)
-  function session(){ if(!M.on)return false; let r; try{ r=new o.SR() }catch(e){ log('ctor-fail'); return false }
-    const slot={fin:'',tmp:''}; M.S.push(slot); M.sr=r; M.n++; r.lang='ru-RU'; r.continuous=false; r.interimResults=true; r.maxAlternatives=1; let got=false; const live=()=>M.sr===r;
-    r.onstart=()=>{ if(live()){log('start');kick()} }; r.onaudiostart=r.onspeechstart=()=>{ if(live())kick() };
-    r.onresult=e=>{ // результаты сессии всегда с индекса 0 — пересобираем слот этой сессии (даже запоздалые — не теряем)
-      let fin='',tmp=''; for(let i=0;i<e.results.length;i++){ const x=e.results[i], s=((x[0]&&x[0].transcript)||'').trim(); if(x.isFinal)fin+=s+' '; else tmp+=s+' ' }
-      if(!fin.trim()&&!tmp.trim())return; slot.fin=fin.trim(); slot.tmp=tmp.trim(); log('result'+(fin?':final':':interim')); if(live()){ kick(); got=true; M.heard=now(); M.retried=false; M.wdn=0 } write() };
+const HARDERR=/not-allowed|service-not-allowed|language-not-supported|audio-capture|network/;
+// ---- дедупликация ----
+const W=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}\s.,]/gu,' ').replace(/[.,](?!\d)/g,' ').split(/\s+/).filter(Boolean);
+// склеить два куска без повтора: «курица на гриле» + «на гриле 115 г» → «курица на гриле 115 г»
+function merge(a,b){ a=String(a||'').trim(); b=String(b||'').trim(); if(!a)return b; if(!b)return a;
+  const aw=W(a), bw=W(b), A=a.split(/\s+/), B=b.split(/\s+/);
+  if(bw.join(' ').startsWith(aw.join(' ')))return b;          // b — продолжение a (накопительный результат)
+  if(aw.join(' ').endsWith(bw.join(' ')))return a;            // b уже в конце a (повтор хвоста)
+  if(aw.join(' ').includes(bw.join(' '))&&bw.length>=2)return a;
+  for(let k=Math.min(aw.length,bw.length);k>=1;k--){ if(aw.slice(-k).join(' ')===bw.slice(0,k).join(' ')&&(k>=2||bw.length>1&&aw.length>1&&k===1&&aw[aw.length-1].length>3)) return A.concat(B.slice(k)).join(' ') }
+  return a+' '+b }
+// результаты одной сессии → текст. iOS шлёт исправленную гипотезу новым результатом (тот же первый word) — заменяем, не дописываем
+function sessText(results,ios){ const seg=[];
+  for(let i=0;i<results.length;i++){ const x=results[i], s=String((x[0]&&x[0].transcript)||'').trim(); if(!s)continue; const fin=!!x.isFinal;
+    const last=seg[seg.length-1]; if(!last){ seg.push({s,fin}); continue }
+    const lw=W(last.s), sw=W(s);
+    if(sw.join(' ').startsWith(lw.join(' '))||!last.fin||(ios&&lw[0]===sw[0])){ seg[seg.length-1]={s,fin}; continue }
+    seg.push({s,fin}) }
+  return seg.reduce((t,x)=>merge(t,x.s),'') }
+const joinAll=parts=>parts.reduce((t,p)=>merge(t,p),'').replace(/\s+/g,' ').trim();
+// ---- детектор речи/тишины по уровню (для записи через MediaRecorder) ----
+function Vad(o){ o=o||{}; const SIL=o.sil||1800, NS=o.ns||8000, HARD=o.hard||45000, MIN=o.min||0.012;
+  const V={t0:null,floor:null,heard:false,last:0,run:0,zero:0,off:false};
+  V.feed=(rms,t)=>{ if(V.t0==null){V.t0=t;V.last=t}
+    if(rms<=1e-7){ V.zero++; if(V.zero>40&&!V.heard)V.off=true } else { V.zero=0; V.off=false }  // анализатор молчит (iOS) — VAD выключаем, остаётся лимит и кнопка
+    if(V.floor==null)V.floor=Math.max(rms,1e-4); V.floor=rms<V.floor?V.floor*0.7+rms*0.3:V.floor*0.995+rms*0.005; // уровень шума: быстро вниз, медленно вверх
+    const thr=Math.max(MIN,V.floor*3); if(rms>thr){ V.run++; if(V.run>=2){ V.heard=true; V.last=t } } else V.run=0;
+    if(t-V.t0>=HARD)return 'hard'; if(V.off)return t-V.t0>=(o.offHard||20000)?'hard':null;
+    if(V.heard&&t-V.last>=SIL)return 'silence'; if(!V.heard&&t-V.t0>=NS)return 'nospeech'; return null };
+  return V }
+// ---- Web Speech (не iOS / запасной путь) ----
+function Mic(o){ const st=o.setTimeout||((f,d)=>setTimeout(f,d)), ct=o.clearTimeout||(t=>clearTimeout(t)), now=o.now||Date.now, log=o.log||(()=>{});
+  const SIL=o.sil||1800, NS=o.ns||8000, HARD=o.hard||45000, ios=!!o.ios;
+  const M={on:false,sr:null,base:'',S:[],done:null,tm:null,t0:0,last:0,heard:false,n:0,fails:0};
+  const text=()=>joinAll([M.base].concat(M.S.map(s=>s.t)));
+  const write=()=>o.set&&o.set(text());
+  function detach(r){ if(!r)return; r.onresult=r.onerror=r.onend=r.onstart=r.onaudiostart=r.onspeechstart=null; try{ r.abort?r.abort():r.stop() }catch(e){} }
+  function tick(){ ct(M.tm); if(!M.on)return; const t=now();
+    if(t-M.t0>=HARD)return finish('hard'); if(M.heard&&t-M.last>=SIL)return finish('silence'); if(!M.heard&&t-M.t0>=NS)return finish('nospeech');
+    M.tm=st(tick,200) }
+  function session(){ let r; try{ r=new o.SR() }catch(e){ log('ctor-fail'); return false }
+    const slot={t:''}; M.S.push(slot); M.sr=r; M.n++; r.lang='ru-RU'; r.continuous=!ios; r.interimResults=true; r.maxAlternatives=1; const live=()=>M.sr===r&&M.on;
+    r.onresult=e=>{ if(!live())return; const s=sessText(e.results,ios); if(!s||s===slot.t)return; slot.t=s; if(ios&&M.S.length>1){ const pv=M.S[M.S.length-2]; if(pv.t&&W(pv.t)[0]===W(s)[0]&&W(s).length>=W(pv.t).length)pv.t='' } M.heard=true; M.last=now(); log('result'); write() };
     r.onerror=e=>{ if(!live())return; const c=(e&&e.error)||'unknown'; log('error:'+c); if(c==='aborted'||c==='no-speech')return;
-      if(HARD.test(c)){ M.sr=null; if(M.n>1&&/not-allowed/.test(c)){ pause(); return } M.fails++; const m=ERR[c]; pause(m,c); o.fatal&&o.fatal(c,m) } };
-    r.onend=()=>{ if(!live())return; log('end'); M.sr=null; if(slot.tmp){ slot.fin=(slot.fin+' '+slot.tmp).trim(); slot.tmp='' } write();
-      if(!M.on)return; if(M.n>=MAX||now()-M.heard>IDLE){ log('idle'); pause('Долго тихо'); return }
-      M.empty=got?0:(M.empty||0)+1; if(M.empty>=2){ const d=Math.min(2000,300*M.empty); M.bt=(o.setTimeout||setTimeout)(()=>{ if(M.on&&!M.sr&&!session())pause() },d); return } // пустые сессии подряд — backoff
-      if(!session())again() }; // перезапуск сразу (iOS может отказать — тогда «Дальше»)
-    try{ r.start(); kick(); return true }catch(e){ log('start-throw'); M.S.pop(); M.sr=null; return false } }
-  function pause(why){ ct(M.wd); kill(); M.on=false; M.paused=true; write(); o.ui&&o.ui(false); o.pause&&o.pause(why||''); log('paused') }
-  function start(base,done){ if(M.on){ stop(); return false } Object.assign(M,{on:true,paused:false,base:(base||'').trim(),S:[],done,retried:false,heard:now(),n:0,wdn:0}); o.ui&&o.ui(true); o.status&&o.status('Слушаю… «Готово» — разобрать'); if(!session()){ M.fails++; pause('Не удалось включить микрофон') } return true }
-  function resume(base){ if(M.on)return; if(base!=null){ M.base=base.trim(); M.S=[] } Object.assign(M,{on:true,paused:false,retried:false,heard:now(),wdn:0}); o.ui&&o.ui(true); o.status&&o.status('Слушаю дальше…'); if(!session()){ M.fails++; pause('Микрофон не включился') } }
-  function stop(){ if(!M.on&&!M.paused&&!M.sr)return; const cb=M.done; M.on=false; M.paused=false; M.done=null; ct(M.wd); const r=M.sr; M.sr=null; if(r){ try{r.stop?r.stop():r.abort()}catch(e){} }
-    M.S.forEach(s=>{ if(s.tmp){ s.fin=(s.fin+' '+s.tmp).trim(); s.tmp='' } }); write(); o.ui&&o.ui(false); o.status&&o.status('Нажми и говори'); log('stopped'); const t=text(); if(cb)cb(t) }
-  function cancel(){ M.done=null; M.paused=false; if(M.on||M.sr){ M.on=false; ct(M.wd); kill(); o.ui&&o.ui(false) } }
-  return {start,resume,stop,cancel,text,get on(){return M.on},get paused(){return M.paused},get fails(){return M.fails},M} }
-const X={Mic,ERR};
+      if(HARDERR.test(c)){ M.fails++; finish('error',c) } };
+    r.onend=()=>{ if(!live())return; log('end'); M.sr=null;
+      // iOS закончил сессию на паузе: если речь была — ждём таймер тишины с новой сессией; если нет — ещё попытка до NS
+      if(now()-M.t0>=HARD)return finish('hard'); if(M.heard&&now()-M.last>=SIL)return finish('silence');
+      if(M.n>=12||!session())finish(M.heard?'end':'nospeech') };
+    try{ r.start(); return true }catch(e){ log('start-throw'); M.S.pop(); M.sr=null; return false } }
+  function finish(why,code){ if(!M.on)return; M.on=false; ct(M.tm); const r=M.sr; M.sr=null; detach(r);
+    const t=text(), cb=M.done; M.done=null; write(); o.ui&&o.ui(false); log('finish:'+why);
+    if(why==='error'){ const m=ERR[code]||'Ошибка микрофона'; o.status&&o.status(m); o.fatal&&o.fatal(code,m); return }
+    if(why==='cancel')return;
+    const nothing=!t||t===M.base; o.status&&o.status(nothing?(why==='nospeech'?'Ничего не услышал — нажми и говори':'Нажми и говори'):'Готово — разбираю…');
+    if(cb)cb(t,why) }
+  function start(base,done){ if(M.on){ stop(); return false }
+    Object.assign(M,{on:true,base:(base||'').trim(),S:[],done,t0:now(),last:now(),heard:false,n:0}); o.ui&&o.ui(true); o.status&&o.status('Слушаю… остановлю сам после паузы');
+    if(!session()){ M.fails++; finish('error','start-failed'); return false } tick(); return true }
+  const stop=()=>finish('user'), cancel=()=>finish('cancel');
+  return {start,stop,cancel,resume:b=>start(b,M.done),text,get on(){return M.on},get paused(){return false},get fails(){return M.fails},M} }
+const X={Mic,Vad,merge,sessText,joinAll,ERR};
 if(typeof module!=='undefined'&&module.exports)module.exports=X; else G.MICX=X;
 })(typeof self!=='undefined'?self:this);

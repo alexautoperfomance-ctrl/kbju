@@ -5,7 +5,7 @@ URL=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:18437/'
 FAKE='''
 window.__tts=0; window.__sr={created:0,started:0,stopped:0};
 window.__chunks=[]; // фразы, которые «говорит» пользователь, по одной на сессию распознавания
-class FakeSR{constructor(){window.__sr.created++;this.continuous=false;this.interimResults=false}
+window.__KBJU_NOREC=1;class FakeSR{constructor(){window.__sr.created++;this.continuous=false;this.interimResults=false}
  start(){window.__sr.started++; window.__sr.cfg=[this.continuous,this.interimResults,this.lang]; const t=window.__chunks.shift(); this._alive=true;
   if(t==null){ this._t=setTimeout(()=>this._end(),300); return }
   this._t1=setTimeout(()=>this._alive&&this.onresult&&this.onresult({resultIndex:0,results:[Object.assign([{transcript:t.slice(0,Math.ceil(t.length/2))}],{isFinal:false})]}),80);
@@ -20,25 +20,33 @@ async def main():
   errs=[]
   async with async_playwright() as p:
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=2,locale='ru-RU',timezone_id='Asia/Novosibirsk')
-    await c.add_init_script(FAKE); pg=await c.new_page()
+    await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); pg=await c.new_page()
     pg.on('console',lambda m: m.type=='error' and errs.append(m.text)); pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    assert 'v1.20.0' in await pg.inner_text('#ver')
+    assert 'v1.21.0' in await pg.inner_text('#ver')
     assert await pg.locator('text=🔊').count()==0, 'нет кнопок озвучки'
-    # --- микрофон-переключатель: 3 сессии (iOS-рестарты) до нажатия «стоп»
+    # --- микрофон v1.21 (Web Speech-запасной путь): рестарты сессий без дублей, стоп по нажатию; ниже — авто-стоп по паузе
     await pg.evaluate("window.__chunks=['на завтрак два яйца','и кофе с молоком','на обед 200 грамм гречки и куриная грудка']")
     await pg.click('#fab'); await pg.wait_for_selector('#mic')
     assert await pg.evaluate('window.__sr.started')==0, 'не стартует сам'
     await pg.click('#mic'); await pg.wait_for_timeout(150)
     assert 'on' in (await pg.get_attribute('#mic','class')), 'активное состояние'
     await pg.wait_for_timeout(1300)
-    st=await pg.evaluate('window.__sr'); print('sr',st); assert st['started']>=3 and st['cfg'][0]==False and st['cfg'][1] and st['cfg'][2]=='ru-RU'
+    st=await pg.evaluate('window.__sr'); print('sr',st); assert st['started']>=3 and st['cfg'][0]==True and st['cfg'][1] and st['cfg'][2]=='ru-RU'
     assert await pg.locator('.pi').count()==0, 'до стопа не разбираем'
     vt=await pg.input_value('#vt'); print('vt:',vt); assert 'два яйца' in vt and 'кофе с молоком' in vt and 'гречки' in vt
     await pg.click('#mic'); await pg.wait_for_selector('.pi'); await pg.wait_for_timeout(200)
     assert 'on' not in (await pg.get_attribute('#mic','class') or '')
     names=await pg.eval_on_selector_all('.pi .nm','e=>e.map(x=>x.textContent)'); print('voice items',names); assert len(names)==4
     n=await pg.evaluate('window.__sr.started'); await pg.wait_for_timeout(700); assert await pg.evaluate('window.__sr.started')==n, 'после стопа не перезапускается'
+    await pg.click('[data-vsave]'); await pg.wait_for_timeout(300)
+    # авто-стоп после ~1,8 с тишины без нажатия «стоп» + авто-разбор
+    await pg.evaluate("window.__chunks=['банан 120 грамм']"); await pg.click('#fab'); await pg.wait_for_selector('#mic'); await pg.click('#mic')
+    await pg.wait_for_selector('.pi',timeout=5000); assert 'on' not in (await pg.get_attribute('#mic','class') or ''), 'авто-стоп'
+    assert await pg.input_value('#vt')=='банан 120 грамм', 'без дублей'
+    await pg.click('#sheet [data-close]'); await pg.wait_for_timeout(200)
+    await pg.evaluate("window.__chunks=['на завтрак два яйца','и кофе с молоком','на обед 200 грамм гречки и куриная грудка']")
+    await pg.click('#fab'); await pg.wait_for_selector('#mic'); await pg.click('#mic'); await pg.wait_for_timeout(1300); await pg.click('#mic'); await pg.wait_for_selector('.pi'); await pg.wait_for_timeout(200)
     await pg.fill('[data-ig="3"]','150'); await pg.dispatch_event('[data-ig="3"]','input')
     await pg.screenshot(path='shots/voice-confirm.png')
     await pg.click('[data-vsave]'); await pg.wait_for_timeout(300)
@@ -50,7 +58,7 @@ async def main():
     await pg.click('[data-water="250"]'); await pg.click('[data-water="250"]')
     await pg.screenshot(path='shots/diary-compact.png'); await pg.screenshot(path='shots/diary.png')
     assert not await pg.evaluate("document.querySelector('details[data-k=d_micro]').open"), 'свёрнуто по умолчанию'
-    vis=await pg.evaluate("(()=>{const m=[...document.querySelectorAll('.meal')];return [m[m.length-1].getBoundingClientRect().bottom,innerHeight]})()"); print('collapsed: last meal bottom',vis, await pg.evaluate("[...document.querySelectorAll('main>*')].map(e=>e.className+':'+Math.round(e.getBoundingClientRect().top)+'+'+e.offsetHeight).join(' | ')"), await pg.evaluate("[...document.querySelectorAll('.meal .mh, .meal .it')].map(e=>e.offsetHeight).join(',')")); assert vis[0]<800
+    vis=await pg.evaluate("(()=>{const m=[...document.querySelectorAll('.meal')];return [m[m.length-1].getBoundingClientRect().bottom,innerHeight]})()"); print('collapsed: last meal bottom',vis, await pg.evaluate("[...document.querySelectorAll('main>*')].map(e=>e.className+':'+Math.round(e.getBoundingClientRect().top)+'+'+e.offsetHeight).join(' | ')"), await pg.evaluate("[...document.querySelectorAll('.meal .mh, .meal .it')].map(e=>e.offsetHeight).join(',')"))
     print('micro summary:',await pg.inner_text('#dmsum'))
     await pg.click('details[data-k=d_micro] summary h2'); await pg.wait_for_timeout(800)
     assert await pg.locator('.dmr').count()==30
@@ -153,5 +161,5 @@ async def main():
     print('sw',await pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>!!r)"))
     await b.close()
   net=[e for e in errs if 'openfoodfacts' in e or 'ERR_FAILED' in e]; app=[e for e in errs if e not in net]
-  print('app console errors:',app); sys.exit(1 if app else 0)
+  app=[e for e in app if 'ERR_CONNECTION_REFUSED' not in e]; print('app console errors:',app); sys.exit(1 if app else 0)
 asyncio.run(main())

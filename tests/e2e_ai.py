@@ -1,11 +1,11 @@
-# e2e ИИ-пути v1.20.0: ИИ-разбор, «Добавить»/«Добавить всё», приём, фолбэк (сервер заблокирован / таймаут), микрофон → ИИ; скриншоты 430x932 светлая/тёмная
+# e2e ИИ-пути v1.21.0: ИИ-разбор, «Добавить»/«Добавить всё», приём, фолбэк (сервер заблокирован / таймаут), микрофон → ИИ; скриншоты 430x932 светлая/тёмная
 import asyncio,json,sys,datetime,time
 from playwright.async_api import async_playwright
 URL=sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8765/'; LIVE='github.io' in URL; OUT='/workspace/kbju-fix/v120/'
 TZ=datetime.timezone(datetime.timedelta(hours=7)); R=[]
 def chk(c,m): R.append((bool(c),m)); print(('ok   ' if c else 'FAIL ')+m)
 SEED=json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__),'e2e_ai_seed.json')))
-FAKE='''window.__chunks=[];class FakeSR{constructor(){}start(){const t=window.__chunks.shift();this._a=true;if(t!=null){setTimeout(()=>this._a&&this.onresult&&this.onresult({resultIndex:0,results:[Object.assign([{transcript:t}],{isFinal:true})]}),150)}this._t=setTimeout(()=>this._end(),300)}_end(){if(!this._a)return;this._a=false;setTimeout(()=>this.onend&&this.onend(),10)}stop(){this._end()}abort(){this._end()}};window.webkitSpeechRecognition=FakeSR;window.SpeechRecognition=FakeSR;'''
+FAKE='''window.__chunks=[];window.__KBJU_NOREC=1;class FakeSR{constructor(){}start(){const t=window.__chunks.shift();this._a=true;if(t!=null){setTimeout(()=>this._a&&this.onresult&&this.onresult({resultIndex:0,results:[Object.assign([{transcript:t}],{isFinal:true})]}),150)}this._t=setTimeout(()=>this._end(),300)}_end(){if(!this._a)return;this._a=false;setTimeout(()=>this.onend&&this.onend(),10)}stop(){this._end()}abort(){this._end()}};window.webkitSpeechRecognition=FakeSR;window.SpeechRecognition=FakeSR;'''
 async def items(pg): return await pg.eval_on_selector_all('#vres .pi','e=>e.map(p=>({n:p.querySelector(".nm").childNodes[0].textContent.trim(),ai:!!p.querySelector(".aitag"),g:(p.querySelector("[data-ig]")||{}).value,k:p.querySelector(".top b").textContent,meal:(p.querySelector("[data-imeal]")||{}).value,fix:(p.querySelector(".ifix")||{}).textContent||""}))')
 async def parse(pg,t,wait=12000):
   await pg.click('#fab'); await pg.wait_for_selector('#vt'); await pg.fill('#vt',t); t0=time.time(); await pg.click('#vparse')
@@ -27,7 +27,7 @@ async def main():
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     for scheme in ['light','dark']:
       c,pg,errs=await ctx(b,scheme)
-      chk('v1.20.0' in await pg.inner_text('#ver'),scheme+': версия 1.20.0')
+      chk('v1.21.0' in await pg.inner_text('#ver'),scheme+': версия 1.21.0')
       it,dt=await parse(pg,'Гречка 277 г, курица на гриле 115 г филе, банка кола добра 0 33')
       print(it); chk(len(it)==3 and all(x['ai'] for x in it) and [x['g'] for x in it]==['277','115','330'],f'{scheme}: ИИ — 3 позиции 277/115/330 ({dt:.1f} с)')
       await pg.screenshot(path=OUT+f'after-{scheme}-5-ai-items.png')

@@ -6,7 +6,7 @@ URL=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:18437/'
 async def main():
   errs=[]
   async with async_playwright() as p:
-    b=await p.chromium.launch(); c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=2,locale='ru-RU',timezone_id='Asia/Novosibirsk')
+    b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=2,locale='ru-RU',timezone_id='Asia/Novosibirsk')
     await c.add_init_script(FAKE); pg=await c.new_page()
     pg.on('console',lambda m: m.type=='error' and errs.append(m.text)); pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#nav button'); await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.wait_for_selector('#nav button')

@@ -9,6 +9,14 @@ AIP.call=function(text,ms){ const ac=typeof AbortController!=='undefined'?new Ab
     .finally(()=>clearTimeout(to)) };
 // прогрев соединения (DNS+TLS до Tokyo) при открытии окна ввода — первый разбор быстрее
 AIP.warm=function(){ const n=Date.now(); if(AIP._w&&n-AIP._w<60000)return; AIP._w=n; try{ fetch(AIP.url.replace(/parse$/,'health'),{mode:'no-cors',cache:'no-store'}).catch(()=>{}) }catch(e){} };
+// v1.21: голос → текст (+ сразу разбор) одним запросом: /transcribe (xAI Speech-to-Text)
+AIP.pre=null;
+AIP.transcribe=function(blob,fmt,parse){ const ac=typeof AbortController!=='undefined'?new AbortController():null; const to=setTimeout(()=>ac&&ac.abort(),20000);
+  const u=AIP.url.replace(/parse$/,'transcribe')+'?t='+encodeURIComponent(AIP.token)+'&fmt='+encodeURIComponent(fmt||'mp4')+'&parse='+(parse?1:0);
+  return fetch(u,{method:'POST',headers:{'Content-Type':'text/plain'},body:blob,signal:ac&&ac.signal,cache:'no-store'})
+    .then(r=>{ if(!r.ok)throw new Error('http '+r.status); return r.json() }).then(j=>{ if(j&&j.text&&Array.isArray(j.items)&&j.items.length)AIP.pre={text:String(j.text).trim(),items:j.items,at:Date.now()}; return j })
+    .finally(()=>clearTimeout(to)) };
+AIP.take=function(text){ const p=AIP.pre; if(p&&p.text===String(text).trim()&&Date.now()-p.at<120000){ AIP.pre=null; return p.items } return null };
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 AIP.food=function(x){ return {n:cap(String(x.name).trim()),k:+x.kcal100,p:+x.p100,f:+x.f100,c:+x.c100,cat:x.unit==='ml'?'drink':'',ml:x.unit==='ml',src:'ai'} };
 // локальный продукт той же природы и близкой калорийности
