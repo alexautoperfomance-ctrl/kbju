@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.21.1';
+const VER='1.22.0';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -103,7 +103,7 @@ const FEM=[[/кофе|капучино|латте|раф|американо|эс
  [/мед|мёд|сахар|варенье|джем|сироп|сгущ/,'🍯'],[/масло/,'🧈'],[/банан/,'🍌'],[/яблок/,'🍎'],[/груш/,'🍐'],[/апельсин|мандарин|грейпфрут/,'🍊'],[/лимон/,'🍋'],[/клубник|малин|ягод|черник|вишн/,'🍓'],[/виноград|изюм/,'🍇'],[/арбуз|дын/,'🍉'],
  [/персик|абрикос|нектарин/,'🍑'],[/ананас|манго|киви|плантан/,'🥭'],[/авокадо/,'🥑'],[/огур/,'🥒'],[/помидор|томат/,'🍅'],[/морков/,'🥕'],[/брокколи|капуст|цветная/,'🥦'],[/гриб|шампиньон/,'🍄'],[/перец|паприк/,'🫑'],[/кукуруз/,'🌽'],
  [/фасол|горох|нут|чечевиц|соя|тофу/,'🫘'],[/протеин|гейнер/,'💪'],[/соус|кетчуп|майонез|горчиц/,'🥫']];
-function foodEmoji(n){ const s=String(n||'').toLowerCase().replace(/ё/g,'е'); for(const [re,e] of FEM)if(re.test(s))return e; return '🍽️' }
+function foodEmoji(n){ const rr=S&&S.recipes&&S.recipes.find(r=>r.name===n); if(rr&&window.RCP)return rr.img?`<img class="feimg" src="${rr.img}" alt="">`:RCP.emo(rr); const s=String(n||'').toLowerCase().replace(/ё/g,'е'); for(const [re,e] of FEM)if(re.test(s))return e; return '🍽️' }
 const SVG_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 const SVG_MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 const SVG_CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>';
@@ -311,12 +311,7 @@ function menuClick(d,t){
 function menuChange(t){ if(!S.menu)return false; const o=Object.assign({},mopt());
   if(t.dataset.mex){ o.excl=MEXCL.filter(e=>document.querySelector(`[data-mex="${e}"]`).checked) } else if(t.id==='msimple'){ o.simple=t.checked } else if(t.id==='mmeals'){ o.meals=+t.value } else return false;
   S.set.m_set=true; mGen(o); render.keep=true; render(); toast('Меню пересоставлено'); return true }
-function vRecipes(){ let h=`<div class="card"><div class="row"><h2 class="sp">Мои рецепты</h2><button class="btn sm" data-newrec="1">＋ Рецепт</button></div><div class="mu">Добавляй голосом по названию: «мой плов 300 грамм» или «порция борща мамы».</div></div>`;
-  if(!S.recipes.length) h+=`<div class="card empty">Рецептов пока нет.<br>Создай рецепт вручную или надиктуй ингредиенты.<br><br><button class="btn" data-newrec="voice">🎙️ Надиктовать рецепт</button></div>`;
-  S.recipes.forEach(r=>{const n=recipeNut(r),sv=n.y/Math.max(1,r.servings);h+=`<div class="card"><div class="row"><h2 class="sp">${esc(r.name)}</h2><button class="btn s sm" data-recinfo="${r.id}" aria-label="Состав порции">ⓘ</button><button class="btn s sm" data-editrec="${r.id}">✎</button><button class="btn sm" data-userec="${r.id}">В дневник</button></div>
-   <div class="mu">${r.ings.length} ингр. · выход ${R(n.y)} г · ${r.servings} порц. по ${R(sv)} г</div>
-   <div class="kv"><span>на 100 г</span><span><b>${R(n.k)}</b> ккал · ${chips(n)}</span></div><div class="kv"><span>на порцию</span><span><b>${R(n.k*sv/100)}</b> ккал · ${chips({p:n.p*sv/100,f:n.f*sv/100,c:n.c*sv/100})}</span></div></div>`});
-  return h }
+function vRecipes(){ return RCP.view() }
 function mifflin(p){ const b=10*p.w+6.25*p.h-5*p.a+(p.sex==='m'?5:-161), tdee=b*p.act, k=tdee*(p.goal==='lose'?.82:p.goal==='gain'?1.1:1);
   const pr=p.w*(p.goal==='lose'?2:p.goal==='gain'?1.8:1.6), f=p.w*(p.goal==='lose'?.8:1), c=Math.max(50,(k-pr*4-f*9)/4); return {bmr:b,tdee,k:R(k/10)*10,p:R(pr),f:R(f),c:R(c)} }
 function vGoals(){ const g=S.goals,p=S.prof,m=mifflin(p);
@@ -347,11 +342,11 @@ function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'500 г риса, 400 
    :`<div class="voice"><button class="mic" id="mic" data-mict="vt" data-mica="parse" aria-label="Микрофон">${SVG_MIC}</button><div class="mst" id="mst">${mode==='kbd'?'Нажми 🎤 на клавиатуре и диктуй':'Нажми и говори — остановлю сам после паузы'}</div></div>`}
   <div class="card composer"><textarea id="vt" class="${kb?'big':''}" placeholder="${ex}"></textarea>
    <div class="ctools">${rm?'':`<label class="tool phb" aria-label="Фото еды или этикетки">${SVG_CAM}<input type="file" id="phin" accept="image/*" hidden></label><select id="vmeal" aria-label="Приём пищи"><option value="">Авто: ${cur===dk()?KP.defaultMeal():'обед'}</option>${MEALS.map(m=>`<option ${V.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<button class="btn" id="vparse">Разобрать</button></div></div>
-  <div id="vres" style="margin-top:12px"></div>`); }
+  <div id="vrec">${rm?'':RCP.pickerHtml()}</div><div id="vres" style="margin-top:12px"></div>`); }
 function renderItems(){ const el=$('#vres'); if(!el)return; if(!V.items.length){el.innerHTML='';return} const rm=V.mode==='recipe'; V.items.forEach(warnOf);
   const t=tot(V.items.filter(i=>i.food));
   el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><span class="fe">${it.food?foodEmoji(it.food.n):'❓'}</span><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'}${it.ai?'<span class="aitag" title="разобрано ИИ">ИИ</span>':''} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
-   <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>
+   <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>${rm?'':RCP.porcHtml(it,i)}
    ${it.food?`<div class="mu" style="margin-top:4px">${chips(it)} <span>«${esc(it.raw)}»</span></div>`:''}${it.note?`<div class="mu inote">🍽 ${esc(it.note)}</div>`:''}${it.fix&&it.fix.length?`<div class="mu ifix">✏️ исправлено: ${esc(it.fix.join(', '))}</div>`:''}<div class="iwarn"${it.warn?'':' hidden'}>${esc(it.warn||'')}</div>
    ${!it.food?`<div class="cands"><span class="mu">${it.cands&&it.cands.length?'Похожее: ':'В базе нет. '}</span>${(it.cands||[]).map((c,j)=>`<button class="chip" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">найти / добавить…</button></div>`:''}
    ${it.unsure&&it.cands&&it.cands.length>1?`<div class="cands"><span class="mu">Точно? </span>${it.cands.map((c,j)=>`<button class="chip${j===0?' on':''}" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">другое…</button></div>`:''}</div>`).join('')+
@@ -365,7 +360,8 @@ function doParse(text){ const need=doParse.skip?[]:KP.chainNeeds(text); if(need.
   if(!r.length)toast('Не понял. Попробуй: «200 грамм гречки»') }
 // ---- 🍲 блюдо из диктовки: одна карточка, ингредиенты галочками ----
 // v1.20.0: сначала ИИ-разбор (6 с), при ошибке/таймауте/офлайне — локальный парсер. Сети (Додо и т. п.) и рецепты — локально (официальные меню).
-function aiTry(text,mealSel){ if(doParse.local||V.mode==='recipe'||window.__KBJU_NOAI||S.set.aiOff||typeof AIP==='undefined'||navigator.onLine===false||KP.chainIn(text))return false;
+function recipeIn(text){ const t=' '+String(text).toLowerCase().replace(/ё/g,'е')+' '; return S.recipes.some(r=>[r.name].concat(r.syn||[]).some(n=>{ n=String(n||'').toLowerCase().replace(/ё/g,'е').trim(); return n.length>2&&t.includes(n) })) }
+function aiTry(text,mealSel){ if(doParse.local||recipeIn(text)||V.mode==='recipe'||window.__KBJU_NOAI||S.set.aiOff||typeof AIP==='undefined'||navigator.onLine===false||KP.chainIn(text))return false;
   const tok=doParse.tok=(doParse.tok||0)+1, V0=V, el=$('#vres'); if(el&&!V.items.length)el.innerHTML='<div class="aibusy"><span class="spin"></span>Разбираю…</div>'; const vp=$('#vparse'); if(vp)vp.disabled=true;
   const done=()=>{ const b=$('#vparse'); if(b)b.disabled=false; const w=document.querySelector('#vres .aibusy'); if(w)w.remove() };
   const pre=AIP.take&&AIP.take(text); (pre?Promise.resolve(pre):AIP.call(text)).then(list=>{ if(tok!==doParse.tok||V!==V0)return; done(); const meal=mealSel||V.meal||(cur===dk()?KP.defaultMeal():'обед'); const r=AIP.toItems(KP,index(),list,meal); if(mealSel)r.forEach(x=>x.meal=mealSel); V.items=V.items.concat(r); renderItems() },
@@ -541,15 +537,17 @@ function photoInput(t){ if(!PH||!/^ph[nkpfcgm]$/.test(t.id))return false; phSync
 // ---------- рецепт ----------
 let RE=null;
 function openRecipe(r){ if(r)RE=JSON.parse(JSON.stringify(r)); if(!RE)RE={id:uid(),name:'',ings:[],yield:0,servings:1,_new:true}; const n=recipeNut(RE), raw=RE.ings.reduce((a,i)=>a+i.g,0);
-  sheet(`<div class="sh"><h2>${RE._new?'Новый рецепт':'Рецепт'}</h2><button class="x" data-close="1">✕</button></div><label>Название (как будешь говорить)</label><div class="row"><input id="rn" value="${esc(RE.name)}" placeholder="мой плов">${micBtn('rn','none')}</div>
-  <h3>Ингредиенты</h3>${RE.ings.map((i,k)=>`<div class="it"><div class="n"><div>${esc(i.n)}</div><div class="mu">${R(i.k*i.g/100)} ккал</div></div><input style="width:80px" type="number" inputmode="numeric" data-rg="${k}" value="${R(i.g)}"><span class="mu">г</span><button data-rdel="${k}">✕</button></div>`).join('')||'<div class="mu">Пока пусто</div>'}
+  sheet(`<div class="sh"><h2>${RE._new?'Новый рецепт':'Рецепт'}</h2><button class="x" data-close="1">✕</button></div>${RCP.editorTop(RE)}<label>Название (как будешь говорить)</label><div class="row"><input id="rn" value="${esc(RE.name)}" placeholder="мой плов">${micBtn('rn','none')}</div>${RCP.editorCat(RE)}
+  <h3>Ингредиенты</h3>${RE.ings.map((i,k)=>`<div class="it ri"><span class="fe">${foodEmoji(i.n)}</span><div class="n"><div>${esc(i.n)}${i.ai?'<span class="aitag" title="КБЖУ от ИИ — в базе нет">ИИ</span>':''}</div><div class="mu">${i.est?'<b class="est" title="граммовка оценена">≈</b> ':''}${R(i.k*i.g/100)} ккал${i.said?' · «'+esc(i.said)+'»':''}</div></div><input style="width:80px" type="number" inputmode="numeric" data-rg="${k}" value="${R(i.g)}"><span class="mu">г</span><button data-rdel="${k}">✕</button></div>`).join('')||'<div class="mu">Пока пусто</div>'}
   <div class="row" style="margin-top:6px"><button class="btn s sp" data-radd="1">＋ Ингредиент</button><button class="btn s sp" data-rvoice="1">🎙️ Надиктовать</button></div>
   <div class="g2"><div><label>Способ приготовления</label><select id="rm">${COOK.METH.map(([k,t])=>`<option value="${k}" ${(RE.meth||'raw')===k?'selected':''}>${t}</option>`).join('')}</select></div><div><label>Порций</label><input id="rs" type="number" inputmode="numeric" value="${RE.servings}"></div></div>
   <div class="g2"><div><label>Выход готового, г ${RE.yw?'<span class="mu">(взвешено)</span>':'<span class="mu">(расчёт)</span>'}</label><input id="ry" type="number" inputmode="numeric" value="${R(n.y)}" data-v="${R(n.y)}"></div><div style="align-self:end">${RE.yw?'<button class="btn s sm" data-ryreset="1">↺ по расчёту</button>':''}</div></div>
   <div class="mu">Сырые ингредиенты: ${R(raw)} г → готовое ≈ ${R(n.cooked)} г${n.oil?` (+${n.oil} г впитанного масла)`:''} по коэффициентам USDA. Взвесил готовое — впиши свой вес.</div>
   <div class="card" style="margin-top:8px"><div class="kv"><span>на 100 г</span><span><b>${R(n.k)}</b> ккал · ${chips(n)}</span></div><div class="kv"><span>на порцию</span><span><b>${R(n.k*n.y/Math.max(1,RE.servings)/100)}</b> ккал</span></div></div>
-  <div class="row"><button class="btn sp" data-rsave="1">Сохранить</button>${RE._new?'':'<button class="btn r" data-rremove="1">Удалить</button>'}</div>`) }
-function syncRecipe(){ const n=$('#rn'); if(!n)return; RE.name=n.value.trim(); if(RE.yw===undefined)RE.yw=!!RE.yield; if($('#rm'))RE.meth=$('#rm').value; const ry=$('#ry'), y=ry?+ry.value||0:0; /* только если пользователь сам изменил поле — иначе старый расчётный выход «залипал» и делил БЖУ (100 г вырезки → 105 г белка) */ if(y&&ry.value!==ry.dataset.v&&Math.abs(y-recipeNut(RE).y)>=1){RE.yield=y;RE.yw=true} RE.servings=Math.max(1,+$('#rs').value||1); document.querySelectorAll('[data-rg]').forEach(x=>RE.ings[+x.dataset.rg].g=+x.value||0) }
+  ${RE._new?'':`<button class="lnk" style="margin:2px 2px 10px" data-recinfo="${RE.id}">Витамины и минералы порции →</button>`}
+  ${RCP.editorSteps(RE)}
+  <div class="row rsrow"><button class="btn sp" data-rsave="1">${RE._new?'Сохранить рецепт':'Сохранить'}</button>${RE._new?'':'<button class="btn s" data-userec="'+RE.id+'">🍽 Съесть</button><button class="btn r" data-rremove="1">Удалить</button>'}</div>`) }
+function syncRecipe(){ const n=$('#rn'); if(!n)return; RE.name=n.value.trim(); if(RE.yw===undefined)RE.yw=!!RE.yield; if($('#rm'))RE.meth=$('#rm').value; const ry=$('#ry'), y=ry?+ry.value||0:0; /* только если пользователь сам изменил поле — иначе старый расчётный выход «залипал» и делил БЖУ (100 г вырезки → 105 г белка) */ if(y&&ry.value!==ry.dataset.v&&Math.abs(y-recipeNut(RE).y)>=1){RE.yield=y;RE.yw=true} RE.servings=Math.max(1,+$('#rs').value||1); document.querySelectorAll('[data-rg]').forEach(x=>{ const v=+x.value||0, i=RE.ings[+x.dataset.rg]; if(v!==R(i.g))delete i.est; i.g=v }); RCP.syncExtra(RE) }
 // ---------- запись ----------
 // Детали порции: КБЖУ, клетчатка, сахара, все витамины/минералы с % нормы
 function detailHtml(name,g,f100,m100){ const nm=MICROS.norms(S.prof), k=MK, n=KP.nutr(f100,g), m=m100||microOf(name);
@@ -593,7 +591,7 @@ function addEntry(f,g,meal){ const n=KP.nutr(f,g); (S.days[cur]=day(cur).slice()
 document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); if(mr){openMicro(mr.dataset.mic);return}
   const t=e.target.closest('button,[data-edit],[data-pf],.sheet'); if(!t)return; const d=t.dataset;
   if(t.classList.contains('sheet')){ if(e.target===t)closeSheet(t.id==='sheet2'?2:1); return }
-  if(photoClick(d))return; if(dictClick(d,t))return; if(tab==='menu'&&menuClick(d,t))return;
+  if(photoClick(d))return; if(RCP.click(d,t))return; if(dictClick(d,t))return; if(tab==='menu'&&menuClick(d,t))return;
   if(tab==='diary'&&calClick(d))return;
   if(d.tab){tab=d.tab;render();return} if(d.sm){statMode=d.sm;render();return}
   if(t.id==='prev'||t.id==='next'){cur=addD(cur,t.id==='prev'?-1:1);render();return}
@@ -611,7 +609,7 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
   if(d.pinfo!=null){ const f=PR[+d.pinfo]; openDetail({mode:'pick',name:f.n,g:f.pc&&f.pc<=250?f.pc:(f.po||100),f100:f,m100:f.m,food:f}); return }
   if(d.dpick){ const f=DT.food; closeSheet(2); pickFood(f); return }
   if(d.recinfo){ const r=S.recipes.find(x=>x.id===d.recinfo), n=recipeNut(r); openDetail({mode:'add',name:r.name,g:R(n.y/Math.max(1,r.servings)),meal:KP.defaultMeal(),f100:n,m100:n.m,food:Object.assign({},n,{n:r.name,src:'recipe'})}); return }
-  if(d.dadd){ const g=+$('#dg').value||DT.g; addEntry(DT.food,g,$('#dm').value); closeSheet(2); cur=dk(); tab='diary'; render(); toast(`${DT.name}: ${R(g)} г`); return }
+  if(d.dadd){ const g=+$('#dg').value||DT.g; addEntry(DT.food,g,$('#dm').value); closeSheet(2); closeSheet(); RE=null; cur=dk(); tab='diary'; render(); toast(`${DT.name}: ${R(g)} г`); return }
   if(d.pf!=null){ pickFood(PR[+d.pf]); return } if(d.off){offSearch();return} if(d.scan){scan();return} if(d.scanstop){scanStop&&scanStop();showRes();return} if(d.custom){customForm();return}
   if(d.csave){ const f={n:$('#cn').value.trim(),k:+$('#ck').value||0,p:+$('#cp').value||0,f:+$('#cf').value||0,c:+$('#cc').value||0,po:+$('#cpo').value||100,src:'custom'}; if(!f.n)return toast('Введите название'); S.custom.push(f); save(); dirty(); pickFood(f); return }
   if(d.edit){ const en=day(cur).find(x=>x.id===d.edit); if(en)openEntry(en); return }
@@ -623,11 +621,11 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
   if(d.ryreset){ syncRecipe(); RE.yw=false; RE.yield=0; openRecipe(); return }
   if(d.newrec){ RE=null; openRecipe(); if(d.newrec==='voice')setTimeout(()=>{syncRecipe();openVoice(null,'recipe')},50); return }
   if(d.editrec){ RE=null; openRecipe(S.recipes.find(r=>r.id===d.editrec)); return }
-  if(d.userec){ const r=S.recipes.find(x=>x.id===d.userec), n=recipeNut(r), sv=R(n.y/Math.max(1,r.servings)); addEntry(Object.assign({},n,{n:r.name,src:'recipe'}),sv,KP.defaultMeal()); cur=dk(); tab='diary'; render(); toast(`${r.name}: порция ${sv} г`); return }
+  if(d.userec){ const id=d.userec; RE=null; if(tab!=='diary'){ cur=dk(); tab='diary'; render() } openVoice(cur===dk()?KP.defaultMeal():'обед'); RCP.useRecipe(id); return }
   if(d.radd){ syncRecipe(); openPicker('',f=>{RE.ings.push({n:f.n,g:f.po||100,k:f.k,p:f.p,f:f.f,c:f.c,m:f.m||microOf(f.n)||undefined}); openRecipe()}); return }
   if(d.rvoice){ syncRecipe(); openVoice(null,'recipe'); return } if(d.rdel){ syncRecipe(); RE.ings.splice(+d.rdel,1); openRecipe(); return }
-  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new;
-    const i=S.recipes.findIndex(r=>r.id===RE.id); if(i>=0)S.recipes[i]=RE; else S.recipes.push(RE); save(); dirty(); RE=null; closeSheet(); tab='recipes'; render(); toast('Рецепт сохранён'); return }
+  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new; delete RE._ai; if(!RE.cat)RE.cat=RCP.catOf(RE);
+    const i=S.recipes.findIndex(r=>r.id===RE.id); if(i>=0)S.recipes[i]=RE; else S.recipes.push(RE); try{ save() }catch(e){ delete RE.img; try{ save(); toast('Память браузера заполнена — рецепт сохранён без обложки') }catch(e2){ toast('Не удалось сохранить: память браузера заполнена'); return } } dirty(); RCP.state.cat='all'; RE=null; closeSheet(); tab='recipes'; render(); toast('Рецепт сохранён'); return }
   if(d.rremove){ if(!confirm('Удалить рецепт?'))return; S.recipes=S.recipes.filter(r=>r.id!==RE.id); save(); dirty(); RE=null; closeSheet(); render(); return }
   if(d.savegoals){ ['k','p','f','c','w'].forEach(k=>S.goals[k]=R(+$('#g'+k).value||S.goals[k])); save(); toast('Цели сохранены'); render(); return }
   if(d.applycalc){ readProf(); const m=mifflin(S.prof); Object.assign(S.goals,{k:m.k,p:m.p,f:m.f,c:m.c}); save(); render(); toast('Цели обновлены по калькулятору'); return }
@@ -648,7 +646,7 @@ document.addEventListener('input',e=>{ const t=e.target,d=t.dataset;
   if(t.id==='smicdbg'){S.set.micdbg=t.checked;save();const el=$('#micdbg');if(el){el.style.display=t.checked?'block':'none';el.textContent=t.checked?'🎙 отладка включена — нажми микрофон':''}return}
 });
 document.addEventListener('toggle',e=>{ const t=e.target; if(!t.classList)return; if(t.classList.contains('nutri')){S.set.nutriOpen=t.open;save()} else if(t.dataset&&t.dataset.k){S.set[t.dataset.k]=t.open;save()} },true);
-document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
+document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(RCP.change(t))return; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
   if(t.id==='imp'&&t.files[0]){ t.files[0].text().then(x=>{ const j=JSON.parse(x); if(!j.days)throw 0; if(!confirm('Заменить текущие данные импортом?'))return; S=Object.assign(def(),j); save(); dirty(); render(); toast('Импортировано') }).catch(()=>toast('Неверный файл')) } });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='pq'){e.preventDefault();showRes()} });
 $('#ver').textContent='v'+VER; render();

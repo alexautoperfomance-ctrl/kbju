@@ -1,5 +1,5 @@
 # Linux-WebKit в Playwright не превращает tap по <div> в click (на iPhone .it кликается: cursor:pointer), поэтому для строк продукта в WebKit — click
-# v1.21.1: вода / «+» / удаление / граммы не прыгают наверх. python3 tests/scroll.py [URL]; Chromium + WebKit, iPhone 15 Pro Max
+# v1.22.0: вода / «+» / удаление / граммы не прыгают наверх. python3 tests/scroll.py [URL]; Chromium + WebKit, iPhone 15 Pro Max
 import asyncio,json,sys,os,datetime
 from playwright.async_api import async_playwright
 URL=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:18437/'
@@ -13,7 +13,7 @@ async def run(p,bt,name):
   await c.add_init_script('if(!sessionStorage.getItem("s")){sessionStorage.setItem("s",1);localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')};window.__KBJU_NOAI=1')
   pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
   await pg.clock.set_fixed_time(datetime.datetime(2026,12,1,13,0,tzinfo=TZ)); await pg.goto(URL); await pg.wait_for_selector('#nav button'); await pg.wait_for_timeout(1500)
-  chk('v1.21.1' in await pg.inner_text('#ver'),f'{name}: версия 1.21.1')
+  chk('v1.22.0' in await pg.inner_text('#ver'),f'{name}: версия 1.22.0')
   # раскрываем много ячеек: месяц в календаре + витамины
   await pg.click('[data-caltog]'); await pg.wait_for_timeout(300)
   if not await pg.evaluate("document.querySelector('details[data-k=d_micro]').open"): await pg.click('details[data-k=d_micro] summary'); await pg.wait_for_timeout(900)

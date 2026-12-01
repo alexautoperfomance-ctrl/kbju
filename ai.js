@@ -17,6 +17,10 @@ AIP.transcribe=function(blob,fmt,parse){ const ac=typeof AbortController!=='unde
     .then(r=>{ if(!r.ok)throw new Error('http '+r.status); return r.json() }).then(j=>{ if(j&&j.text&&Array.isArray(j.items)&&j.items.length)AIP.pre={text:String(j.text).trim(),items:j.items,at:Date.now()}; return j })
     .finally(()=>clearTimeout(to)) };
 AIP.take=function(text){ const p=AIP.pre; if(p&&p.text===String(text).trim()&&Date.now()-p.at<120000){ AIP.pre=null; return p.items } return null };
+// v1.22: рецепт по фото/названию — /recipe-photo (xAI vision), 60 с
+AIP.recipe=function(images,hint){ const ac=typeof AbortController!=='undefined'?new AbortController():null; const to=setTimeout(()=>ac&&ac.abort(),60000);
+  return fetch(AIP.url.replace(/parse$/,'recipe-photo'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:AIP.token,images:images||[],hint:String(hint||'').slice(0,200)}),signal:ac&&ac.signal,cache:'no-store'})
+    .then(r=>{ if(!r.ok)throw new Error('http '+r.status); return r.json() }).then(j=>{ if(!j||!j.recipe)throw new Error('empty'); return j }).finally(()=>clearTimeout(to)) };
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 AIP.food=function(x){ return {n:cap(String(x.name).trim()),k:+x.kcal100,p:+x.p100,f:+x.f100,c:+x.c100,cat:x.unit==='ml'?'drink':'',ml:x.unit==='ml',src:'ai'} };
 // локальный продукт той же природы и близкой калорийности

@@ -85,6 +85,65 @@ def stt(audio,ext):
       except Exception: pass
       tl.s=None
       if attempt: raise
+# v1.22: рецепт по фото — vision-модель xAI (те же ключ/токен/CORS/лимиты), структурированный JSON
+RPROMPT=open(os.path.join(D,'recipe_prompt.txt'),encoding='utf-8').read()
+RMODEL=os.environ.get('KBJU_RMODEL',MODEL)
+RCAT=["salad","soup","main","side","bake","breakfast","dessert","drink","snack","sauce","other"]
+RSCHEMA={"type":"object","additionalProperties":False,"required":["name","category","kind","servings","servings_estimated","yield_g","method","ingredients","steps","steps_generated","dish_photo_index","dish_box","note"],
+ "properties":{"name":{"type":"string"},"category":{"type":"string","enum":RCAT},"kind":{"type":"string","enum":["list","cookbook","screenshot","ingredients","dish","name","other"]},
+  "servings":{"type":"number"},"servings_estimated":{"type":"boolean"},"yield_g":{"type":"number"},"method":{"type":"string","enum":["raw","boil","soup","stew","fry","bake","grill","steam"]},
+  "ingredients":{"type":"array","items":{"type":"object","additionalProperties":False,"required":["name","amount","unit","estimated","said","kcal100","p100","f100","c100"],
+   "properties":{"name":{"type":"string"},"amount":{"type":"number"},"unit":{"type":"string","enum":["g","ml"]},"estimated":{"type":"boolean"},"said":{"type":"string"},
+    "kcal100":{"type":"number"},"p100":{"type":"number"},"f100":{"type":"number"},"c100":{"type":"number"}}}},
+  "steps":{"type":"array","items":{"type":"string"}},"steps_generated":{"type":"boolean"},"dish_photo_index":{"type":"number"},"dish_box":{"type":"array","items":{"type":"number"}},"note":{"type":"string"}}}
+rhits=collections.defaultdict(collections.deque)
+def rlimited(ip,n=8):
+  now=time.time()
+  with lock:
+    q=rhits[ip]
+    while q and q[0]<now-60: q.popleft()
+    if len(q)>=n: return True
+    q.append(now); return False
+IMGRE=re.compile(r'^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+def recipe_ai(images,hint):
+  content=[{"type":"image_url","image_url":{"url":u,"detail":"high"}} for u in images]
+  content.append({"type":"text","text":("Фото: %d. "%len(images) if images else "Фото нет. ")+("Подсказка пользователя (название/уточнение): «%s»."%hint if hint else "Подсказки нет.")})
+  body=json.dumps({"model":RMODEL,"temperature":0,"messages":[{"role":"system","content":RPROMPT},{"role":"user","content":content}],
+    "response_format":{"type":"json_schema","json_schema":{"name":"recipe","strict":True,"schema":RSCHEMA}}},ensure_ascii=False).encode()
+  for attempt in (0,1):
+    c=http.client.HTTPSConnection('api.x.ai',timeout=90,context=CTX)
+    try:
+      c.request('POST','/v1/chat/completions',body,{'Authorization':'Bearer '+KEY,'Content-Type':'application/json'})
+      r=c.getresponse(); raw=r.read()
+      if r.status!=200: raise RuntimeError('xai %d %s'%(r.status,raw[:200]))
+      j=json.loads(raw); return json.loads(j['choices'][0]['message']['content']), j.get('usage',{})
+    except (http.client.HTTPException,OSError):
+      if attempt: raise
+    finally:
+      try: c.close()
+      except Exception: pass
+def box(b):
+  try:
+    x0,y0,x1,y1=[min(1,max(0,float(v))) for v in b][:4]
+    return [round(x0,3),round(y0,3),round(x1,3),round(y1,3)] if x1-x0>.08 and y1-y0>.08 else [0,0,1,1]
+  except Exception: return [0,0,1,1]
+def rclean(r,nimg):
+  ings=[]
+  for it in (r.get('ingredients') or [])[:40]:
+    try:
+      a=float(it['amount']); k=float(it['kcal100']); nm=re.sub(r'\s+',' ',str(it['name'])).strip()[:60]
+      if not nm or not (0<a<=20000) or not (0<=k<=950): continue
+      ings.append({'name':nm,'amount':round(a,1),'unit':it['unit'] if it['unit'] in ('g','ml') else 'g','estimated':bool(it['estimated']),'said':str(it['said'])[:120],
+        'kcal100':round(k,1),'p100':round(max(0,float(it['p100'])),1),'f100':round(max(0,float(it['f100'])),1),'c100':round(max(0,float(it['c100'])),1)})
+    except Exception: continue
+  sv=r.get('servings') or 1
+  try: sv=max(1,min(50,int(round(float(sv)))))
+  except Exception: sv=1
+  di=int(r.get('dish_photo_index',-1) if isinstance(r.get('dish_photo_index',-1),(int,float)) else -1)
+  return {'name':re.sub(r'\s+',' ',str(r.get('name') or '')).strip()[:80] or 'Рецепт','category':r.get('category') if r.get('category') in RCAT else 'other','kind':r.get('kind') or 'other',
+    'servings':sv,'servings_estimated':bool(r.get('servings_estimated')),'yield_g':max(0,round(float(r.get('yield_g') or 0))),'method':r.get('method') or 'raw','ingredients':ings,
+    'steps':[re.sub(r'\s+',' ',str(x)).strip()[:200] for x in (r.get('steps') or []) if str(x).strip()][:14],'steps_generated':bool(r.get('steps_generated')),
+    'dish_photo_index':di if 0<=di<nimg else -1,'dish_box':box(r.get('dish_box')),'note':str(r.get('note') or '')[:200]}
 class H(BaseHTTPRequestHandler):
   server_version='kbju-parse'; sys_version=''
   def log_message(self,*a): pass
@@ -118,11 +177,32 @@ class H(BaseHTTPRequestHandler):
       try: items,ms,cached=parse_text(text[:600],ip); out.update(items=items,ms_parse=ms,model=MODEL)
       except Exception as e: log(ip=ip,err=str(e)[:200])
     self.reply(200,out)
+  def recipe_photo(self):
+    # тело — JSON {token, images:[dataURL jpeg/png/webp ≤4], hint}; Content-Type text/plain (без preflight)
+    ip=(self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+    try: n=int(self.headers.get('Content-Length') or 0)
+    except Exception: n=0
+    if n>16000000: return self.reply(413,{'error':'too big'})
+    try: req=json.loads(self.rfile.read(n) or b'{}')
+    except Exception: return self.reply(400,{'error':'bad json'})
+    if req.get('token')!=TOKEN: return self.reply(403,{'error':'forbidden'})
+    imgs=[u for u in (req.get('images') or []) if isinstance(u,str)][:4]; hint=re.sub(r'\s+',' ',str(req.get('hint') or '')).strip()[:200]
+    if any(not IMGRE.match(u) for u in imgs): return self.reply(400,{'error':'bad image'})
+    if not imgs and not hint: return self.reply(400,{'error':'empty'})
+    if limited(ip) or rlimited(ip): return self.reply(429,{'error':'rate limit'})
+    t0=time.time()
+    try: r,u=recipe_ai(imgs,hint)
+    except Exception as e:
+      log(ip=ip,recipe_err=str(e)[:200]); return self.reply(502,{'error':'llm failed'})
+    out=rclean(r,len(imgs)); ms=int((time.time()-t0)*1000); usd=round((u.get('cost_in_usd_ticks') or 0)/1e10,6)
+    log(ip=ip,recipe_ms=ms,imgs=len(imgs),kb=n//1024,pt=u.get('prompt_tokens'),ct=u.get('completion_tokens'),usd=usd,name=out['name'],n=len(out['ingredients']),hint=hint[:80])
+    self.reply(200,{'recipe':out,'model':RMODEL,'ms':ms,'usd':usd})
   def do_GET(self):
     if self.path.split('?')[0]=='/health': return self.reply(200,{'ok':True,'model':MODEL})
     self.reply(404,{'error':'not found'})
   def do_POST(self):
     if self.path.split('?')[0]=='/transcribe': return self.transcribe()
+    if self.path.split('?')[0]=='/recipe-photo': return self.recipe_photo()
     if self.path.split('?')[0]!='/parse': return self.reply(404,{'error':'not found'})
     ip=(self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
     try:
