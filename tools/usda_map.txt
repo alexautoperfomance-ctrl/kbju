@@ -335,6 +335,7 @@
 кисель=beverages fruit punch drink without added nutrients canned
 квас=alcoholic beverage beer light
 лимонад=beverages carbonated cola regular
+Добрый Кола=beverages carbonated cola regular
 кола зеро=water bottled generic
 энергетик=beverages energy drink red bull
 пиво=alcoholic beverage beer regular all

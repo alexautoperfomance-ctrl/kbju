@@ -20,7 +20,7 @@ function env(script){ // script: массив поведений сессий п
 // 2) interim без final, затем стоп — не теряется
 { const {E,m,run}=env([{say:[['двести грамм гречки']],hang:true}]); m.start('кефир',t=>E.done=t); run(300); as(E.field==='кефир двести грамм гречки','interim + старый текст поля: '+E.field); m.stop(); as(E.done==='кефир двести грамм гречки','interim сохранён при стопе') }
 // 3) нет ответа: тихий повтор, затем пауза (текст цел, без разбора)
-{ const {E,m,run}=env([{silent:true},{silent:true}]); m.start('рис',t=>E.done=t); run(8100); as(E.inst.length===2&&E.inst[0].aborted&&!E.paused&&m.on,'тихий повтор после 8 с'); run(8100); as(E.paused&&!m.on&&m.paused&&E.done==null&&E.field==='рис','потом пауза «Дальше», без разбора') }
+{ const {E,m,run}=env([{silent:true},{silent:true},{silent:true},{silent:true},{silent:true},{silent:true},{silent:true}]); m.start('рис',t=>E.done=t); run(8100); as(E.inst.length===2&&E.inst[0].aborted&&!E.paused&&m.on,'тихий повтор после 8 с'); run(8100); as(!E.paused&&m.on,'v1.19: тишина не останавливает — снова повтор'); run(8100*5); as(E.paused&&!m.on&&m.paused&&E.done==null&&E.field==='рис','только после 6 молчаливых перезапусков — пауза «Дальше», без разбора') }
 // 4) повтор помог
 { const {E,m,run}=env([{silent:true},{say:[['банан',1]]}]); m.start('',t=>E.done=t); run(8500); as(!E.paused&&E.field==='банан'&&m.on,'повтор помог'); m.stop(); as(E.done==='банан','результат после повтора') }
 // 5) start() бросает на первом нажатии — пауза, «Дальше» (жест) запускает
@@ -30,7 +30,7 @@ function env(script){ // script: массив поведений сессий п
 // 7) нажатие во время перезапуска — стоп и разбор накопленного
 { const {E,m,run}=env([{say:[['суп',1]]},{silent:true}]); m.start('',t=>E.done=t); run(260); m.stop(); run(2000); as(!m.on&&E.done==='суп','стоп между сессиями') }
 // 8) долгая тишина — пауза, не авто-разбор
-{ const sc=[{say:[['гречка',1]]}]; for(let i=0;i<500;i++)sc.push({err:'no-speech'}); const {E,m,run}=env(sc); m.start('',t=>E.done=t); run(200000); as(m.paused&&E.done==null&&E.field==='гречка','долгая тишина → пауза, текст цел') }
+{ const sc=[{say:[['гречка',1]]}]; for(let i=0;i<500;i++)sc.push({err:'no-speech'}); const {E,m,run}=env(sc); m.start('',t=>E.done=t); run(200000); as(m.on&&!m.paused,'v1.19: 200 с тишины — всё ещё слушает'); run(700000); as(m.paused&&E.done==null&&E.field==='гречка','долгая тишина → пауза, текст цел') }
 // 9) СИМУЛЯЦИЯ iOS: onend после каждой фразы, start() вне жеста бросает, результаты новой сессии с индекса 0
 { let gesture=false; const phrases=['100 грамм риса','и 150 грамм курицы','ещё салат из огурцов'];
   const {E,m,run}=env(phrases.map(p=>({say:[[p.split(' ').slice(0,2).join(' ')],[p,1]],ios:true})));
@@ -38,9 +38,9 @@ function env(script){ // script: массив поведений сессий п
   const orig=m.M; const wrapStart=()=>{}; // noop
   E.gate=()=>gesture;
   const tap=f=>{ gesture=true; try{f()}finally{gesture=false} };
-  tap(()=>m.start('',t=>E.done=t)); run(400); as(E.field==='100 грамм риса','iOS: первая фраза: '+E.field);
+  tap(()=>m.start('',t=>E.done=t)); run(1700); as(E.field==='100 грамм риса','iOS: первая фраза: '+E.field);
   as(m.paused&&!m.on&&E.done==null,'iOS: перезапуск отклонён → пауза «Дальше», текст цел');
-  tap(()=>m.resume(E.field)); run(400); as(E.field==='100 грамм риса и 150 грамм курицы','iOS: «Дальше» дописывает, не затирая: '+E.field);
+  tap(()=>m.resume(E.field)); run(1700); as(E.field==='100 грамм риса и 150 грамм курицы','iOS: «Дальше» дописывает, не затирая: '+E.field);
   E.field+=' вареной'; tap(()=>m.resume(E.field)); run(150); as(E.field==='100 грамм риса и 150 грамм курицы вареной ещё салат','iOS: правка в поле сохранена, живой interim: '+E.field); run(300);
   tap(()=>m.stop()); as(E.done==='100 грамм риса и 150 грамм курицы вареной ещё салат из огурцов','iOS: разбор только по «Готово», весь текст: '+E.done) }
 console.log(`\n${ok} passed, ${bad} failed`); process.exit(bad?1:0);
