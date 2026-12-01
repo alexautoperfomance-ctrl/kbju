@@ -39,7 +39,7 @@ async def main():
     await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); await c.add_init_script('if(!localStorage.getItem("kbju.v1"))localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')')
     pg=await c.new_page(); pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
     await pg.clock.set_fixed_time(at(13,0)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    chk('v1.22.0' in await pg.inner_text('#ver'),'версия 1.22.0')
+    chk('v1.22.1' in await pg.inner_text('#ver'),'версия 1.22.1')
     for t in PHR:
       r=await parse(pg,t); res['phrases'].append([t,r]); print(t,'=>',[(x['n'],x['g'],x['u'],x['k'],x['meal'],x['warn']) for x in r])
       if t.startswith('гречка 277гп'):
@@ -106,7 +106,7 @@ async def main():
     s=await LS(pg); chk(foc=='vt' and s['set'].get('srNo')==1 and 'клавиатур' in st,'iOS-PWA: отказ iOS → фокус в поле, подсказка «🎤 на клавиатуре», запомнено: '+st)
     await close(pg); await pg.click('#fab'); await pg.wait_for_selector('#vt')
     chk(await pg.locator('#mic').count()==0 and await pg.locator('.kbdh').count()==1,'iOS-PWA: дальше сразу режим клавиатуры (большое поле)')
-    await pg.fill('#vt','Порция гречки 277 г, банка Кока-Колы «Добрый» 0,33.'); await pg.click('#vparse'); await pg.wait_for_timeout(250)
+    await pg.fill('#vt','Порция гречки 277 г, банка Кока-Колы «Добрый» 0,33.'); await pg.click('#vparse'); await pg.wait_for_selector('#vres .pi',timeout=8000); await pg.wait_for_timeout(150)
     await pg.screenshot(path=OUT+'8-iphone-pwa-keyboard-mode.png'); r=await rows(pg); chk([(x['n'],x['g']) for x in r]==[('гречка','277'),('Добрый Кола','330')],'iOS-PWA: текст с клавиатуры разобран')
     await c.close(); await b.close()
   errs=[e for e in errs if 'ERR_CONNECTION_REFUSED' not in e]; chk(not errs,'ошибок в консоли нет: '+str(errs[:3]))

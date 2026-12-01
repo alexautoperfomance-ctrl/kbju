@@ -35,6 +35,8 @@ function porcHtml(it,i){ const f=it.food; if(!f||f.src!=='recipe'||!f.po)return 
 // ---- фото → рецепт
 function phOpen(files,byName){ RC.ph={files:(files||[]).slice(0,4),urls:[],busy:false,hint:''}; RC.ph.urls=RC.ph.files.map(f=>URL.createObjectURL(f)); phRender(byName) }
 function phRender(byName){ const P=RC.ph; if(!P)return; const none=!P.files.length;
+  if(P.busy&&!none){ sheet(`<div class="sh"><h2>Рецепт по фото</h2><button class="x" data-close="1" aria-label="Закрыть">✕</button></div>
+   <div class="rscan"><img src="${P.urls[0]}" alt=""><i></i></div><div class="rscant"><span class="spin dark"></span> Читаю рецепт и вырезаю блюдо…</div><div class="mu" style="text-align:center;margin:4px 0 8px">Обычно 5–10 секунд — название, состав, шаги и КБЖУ заполню сам</div><div id="rpst"></div>`); return }
   sheet(`<div class="sh"><h2>${none?'Рецепт по названию':'Рецепт по фото'}</h2><button class="x" data-close="1" aria-label="Закрыть">✕</button></div>
    <div class="rphs">${P.urls.map((u,i)=>`<div class="rph"><img src="${u}" alt=""><button class="x" data-rphdel="${i}" aria-label="Убрать">✕</button></div>`).join('')}${P.files.length<4?`<label class="rph add">${SVG_CAM}<span>${none?'фото (необяз.)':'ещё фото'}</span><input type="file" id="rpadd" accept="image/*" multiple hidden></label>`:''}</div>
    <label>${none?'Название блюда':'Название или уточнение (необязательно)'}</label><input id="rphint" value="${esc(P.hint)}" placeholder="${none?'например: сырники, плов с курицей, оливье':'например: «Мамин борщ», «на 4 порции»'}">
@@ -42,35 +44,56 @@ function phRender(byName){ const P=RC.ph; if(!P)return; const none=!P.files.leng
    <div id="rpst"></div><button class="btn rbig" id="rpgo" ${P.busy?'disabled':''}>✨ Распознать</button>`);
   if(byName||none)setTimeout(()=>{ const h=$('#rphint'); if(h&&!h.value)try{h.focus()}catch(e){} },60) }
 function toJpeg(url,max,q){ return phCanvas(url,max).then(c=>c.toDataURL('image/jpeg',q)) }
-// обложка: внутри рамки ищем самую длинную полосу «цветных» строк/столбцов — фото блюда, а не текст страницы
-function tight(im,x0,y0,w,h){ try{ const W=96, H=Math.max(24,Math.round(W*h/w)), c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'); g.drawImage(im,x0,y0,w,h,0,0,W,H); const d=g.getImageData(0,0,W,H).data;
-  const col=(x,y)=>{ const i=(y*W+x)*4, r=d[i],gg=d[i+1],b=d[i+2], mx=Math.max(r,gg,b), mn=Math.min(r,gg,b); return mx>40&&(mx-mn)/mx>.28 };
-  const run=(n,m,f)=>{ let best=[0,n-1,0],st=-1; for(let i=0;i<=n;i++){ let k=0; if(i<n)for(let j=0;j<m;j++)if(f(i,j))k++; const on=i<n&&k/m>.35; if(on&&st<0)st=i; if(!on&&st>=0){ if(i-st>best[2])best=[st,i-1,i-st]; st=-1 } } return best };
-  const ry=run(H,W,(y,x)=>col(x,y)), rx=run(W,H,(x,y)=>col(x,y)); if(ry[2]<H*.35||rx[2]<W*.35)return [x0,y0,w,h];
-  const sy=h/H, sx=w/W; return [x0+rx[0]*sx,y0+ry[0]*sy,(rx[1]-rx[0]+1)*sx,(ry[1]-ry[0]+1)*sy] }catch(e){ return [x0,y0,w,h] } }
-function coverFrom(url,box){ return new Promise(res=>{ const im=new Image(); im.onload=()=>{ try{ let b=box&&box.length===4?box:[0,0,1,1];
-    let x0=b[0]*im.width,y0=b[1]*im.height,w=(b[2]-b[0])*im.width,h=(b[3]-b[1])*im.height;
-    const t=tight(im,x0,y0,w,h); x0=t[0]; y0=t[1]; w=t[2]; h=t[3];
-    const ar=4/3; if(w/h>ar){ const nw=h*ar; x0+=(w-nw)/2; w=nw } else { const nh=w/ar; y0+=(h-nh)/2; h=nh }
-    const c=document.createElement('canvas'); c.width=480; c.height=360; c.getContext('2d').drawImage(im,x0,y0,w,h,0,0,480,360); res(c.toDataURL('image/jpeg',.74)) }catch(e){ console.warn('[kbju] обложка:',e&&e.message); res(null) } }; im.onerror=()=>res(null); im.src=url }) }
+// v1.22.1: обложка из «грязного» фото. Рамка ИИ — только подсказка (она грубая, ±10–20 %): по пикселям ищем само блюдо —
+// связную «цветную» область (еда: насыщенный цвет; текст/интерфейс/посуда/стол — серые), которая сильнее всего пересекается с рамкой ИИ,
+// добавляем запас на край тарелки и вырезаем 4:3 внутри неё. Не нашли — центральная обрезка.
+function dishRect(d,W,H,box){ const n=W*H, m=new Uint8Array(n);
+  for(let p=0;p<n;p++){ const r=d[p*4],g=d[p*4+1],b=d[p*4+2], mx=Math.max(r,g,b), mn=Math.min(r,g,b); m[p]=mx>58&&(mx-mn)/mx>.24?1:0 }
+  const R2=Math.max(1,Math.round(W/80)), dm=new Uint8Array(n);  // расширение маски — склеиваем кусочки еды (зелень, сметана, гренки)
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){ if(!m[y*W+x])continue; for(let yy=Math.max(0,y-R2);yy<=Math.min(H-1,y+R2);yy++)for(let xx=Math.max(0,x-R2);xx<=Math.min(W-1,x+R2);xx++)dm[yy*W+xx]=1 }
+  const lab=new Int32Array(n).fill(-1), comps=[]; const bx=box&&box.length===4?box:[.2,.2,.8,.8]; const X0=bx[0]*W,Y0=bx[1]*H,X1=bx[2]*W,Y1=bx[3]*H;
+  for(let s0=0;s0<n;s0++){ if(!dm[s0]||lab[s0]>=0)continue; const id=comps.length, st=[s0]; lab[s0]=id; let c={px:0,inb:0,x0:W,y0:H,x1:0,y1:0};
+    while(st.length){ const p=st.pop(), x=p%W, y=(p/W)|0; if(m[p]){ c.px++; if(x>=X0&&x<=X1&&y>=Y0&&y<=Y1)c.inb++; if(x<c.x0)c.x0=x; if(x>c.x1)c.x1=x; if(y<c.y0)c.y0=y; if(y>c.y1)c.y1=y }
+      if(x>0&&dm[p-1]&&lab[p-1]<0){lab[p-1]=id;st.push(p-1)} if(x<W-1&&dm[p+1]&&lab[p+1]<0){lab[p+1]=id;st.push(p+1)} if(y>0&&dm[p-W]&&lab[p-W]<0){lab[p-W]=id;st.push(p-W)} if(y<H-1&&dm[p+W]&&lab[p+W]<0){lab[p+W]=id;st.push(p+W)} }
+    comps.push(c) }
+  const best=comps.filter(c=>c.px>n*.025&&c.inb>0).sort((a,b)=>b.inb-a.inb)[0];
+  if(!best)return null;
+  // запас ~7 % на край посуды, но не дальше рамки ИИ (там уже посторонний текст/предметы)
+  const w=best.x1-best.x0+1, h=best.y1-best.y0+1, ex=w*.07, ey=h*.07;
+  const L=Math.max(best.x0-ex,Math.min(best.x0,X0)), T=Math.max(best.y0-ey,Math.min(best.y0,Y0)), Rr=Math.min(best.x1+1+ex,Math.max(best.x1+1,X1)), B=Math.min(best.y1+1+ey,Math.max(best.y1+1,Y1));
+  return [Math.max(0,L/W),Math.max(0,T/H),Math.min(1,Rr/W),Math.min(1,B/H)] }
+function cropRect(im,box){ let r=null; try{ const W=160, H=Math.max(40,Math.round(W*im.height/im.width)), c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'); g.drawImage(im,0,0,W,H); r=dishRect(g.getImageData(0,0,W,H).data,W,H,box) }catch(e){}
+  const how=r?'dish':'center'; if(!r)r=[.15,.15,.85,.85];  // запасной вариант — центр кадра
+  let x0=r[0]*im.width,y0=r[1]*im.height,w=(r[2]-r[0])*im.width,h=(r[3]-r[1])*im.height; const ar=4/3;
+  if(w/h>ar){ const nw=h*ar; x0+=(w-nw)/2; w=nw } else { const nh=w/ar; y0+=(h-nh)/2; h=nh }
+  return {x0,y0,w,h,how,r} }
+function coverFrom(url,box){ return new Promise(res=>{ const im=new Image(); im.onload=()=>{ try{ const q=cropRect(im,box);
+    const c=document.createElement('canvas'); c.width=480; c.height=360; c.getContext('2d').drawImage(im,q.x0,q.y0,q.w,q.h,0,0,480,360); RC.lastCrop={how:q.how,rect:[q.x0/im.width,q.y0/im.height,(q.x0+q.w)/im.width,(q.y0+q.h)/im.height],ai:box,dish:q.r}; res(c.toDataURL('image/jpeg',.78)) }catch(e){ console.warn('[kbju] обложка:',e&&e.message); res(null) } }; im.onerror=()=>res(null); im.src=url }) }
+
 async function phGo(){ const P=RC.ph; if(!P||P.busy)return; P.hint=(($('#rphint')||{}).value||'').trim(); if(!P.files.length&&!P.hint){ toast('Добавь фото или напиши название'); return }
   if(navigator.onLine===false){ toast('Нет интернета — распознавание недоступно'); return }
-  P.busy=true; const b=$('#rpgo'); if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Читаю рецепт…'} const st=$('#rpst'); if(st)st.innerHTML='<div class="mu" style="margin-bottom:8px">Обычно 5–10 секунд</div>';
+  P.busy=true; if(P.files.length&&!$('.rscan'))phRender(); const b=$('#rpgo'); if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Читаю рецепт…'} const st=$('.rscan')?null:$('#rpst'); if(st)st.innerHTML='<div class="mu" style="margin-bottom:8px">Обычно 5–10 секунд</div>';
   try{ const imgs=await Promise.all(P.urls.map(u=>toJpeg(u,1600,.85))); const j=await AIP.recipe(imgs,P.hint); if(RC.ph!==P)return;
-    const draft=await fromAI(j.recipe,P); P.busy=false; RE=draft; closeSheet(); openRecipe(); toast(draft.ings.length?'Проверь и сохрани':'Не нашёл продуктов — добавь вручную') }
-  catch(e){ console.warn('[kbju] рецепт по фото:',e&&e.message); if(RC.ph!==P)return; P.busy=false; const b2=$('#rpgo'); if(b2){b2.disabled=false;b2.textContent='✨ Попробовать ещё раз'}
+    const draft=await fromAI(j.recipe,P); P.busy=false; RC.ph=null;
+    if(draft.ings.length&&autoSave(draft)){ RE=JSON.parse(JSON.stringify(draft)); RE._ai=draft._ai; RE._auto=1; closeSheet(); openRecipe(); toast('✓ «'+draft.name+'» в рецептах'); if(tab==='recipes'){ render.keep=true; render() } }
+    else { RE=draft; closeSheet(); openRecipe(); toast(draft.ings.length?'Проверь и сохрани':'Не нашёл продуктов — добавь вручную') } }
+  catch(e){ console.warn('[kbju] рецепт по фото:',e&&e.message); if(RC.ph!==P)return; P.busy=false; if(!$('#rpgo'))phRender(); const b2=$('#rpgo'); if(b2){b2.disabled=false;b2.textContent='✨ Попробовать ещё раз'}
     const s2=$('#rpst'); if(s2)s2.innerHTML=`<div class="iwarn">${/429/.test(e&&e.message)?'Слишком часто — подожди минуту.':'Не получилось распознать (сеть?). Попробуй ещё раз.'}</div>` } }
+// v1.22.1: «просто скинул фото» — рецепт сохраняется сам (как кнопка «Сохранить»), потом можно поправить
+function autoSave(d){ const r=JSON.parse(JSON.stringify(d)); delete r._new; delete r._ai; delete r._auto; if(!r.yw){ r.yield=recipeNut(r).cooked; r.yw=false } if(!r.cat)r.cat=catOf(r);
+  S.recipes.push(r); try{ save() }catch(e){ delete r.img; try{ save(); toast('Память браузера заполнена — без обложки') }catch(e2){ S.recipes.pop(); return false } } if(!r.img)delete d.img; dirty(); RC.cat='all'; delete d._new; return true }
 const ML=n=>/масло/.test(n)?.92:/мед|сироп|сгущ/.test(n)?1.35:1;
 async function fromAI(x,P){ const ix=index().filter(x=>!x.r);
   const ings=(x.ingredients||[]).map(it=>{ const g=Math.max(1,Math.round(it.amount*(it.unit==='ml'?ML(it.name):1)));
     const m=AIP.local(KP,ix,{name:it.name,kcal100:it.kcal100}), f=m.food;
     const o=f?{n:f.n,g,k:f.k,p:f.p,f:f.f,c:f.c,cat:f.cat||'',m:f.m||microOf(f.n)||undefined}:{n:it.name,g,k:it.kcal100,p:it.p100,f:it.f100,c:it.c100,cat:'',ai:1};
     if(it.estimated)o.est=1; if(it.said)o.said=it.said; return o });
-  let img=null; const di=x.dish_photo_index; if(di>=0&&P.urls[di])img=await coverFrom(P.urls[di],x.dish_box);
+  let img=null; let di=x.dish_photo_index; if(di<0&&P.urls.length&&/dish|screenshot/.test(x.kind||''))di=0;  // блюдо на фото есть, а номер не дан — берём первое фото
+  if(di>=0&&P.urls[di])img=await coverFrom(P.urls[di],di===x.dish_photo_index?x.dish_box:null);
   const r={id:uid(),name:x.name||P.hint||'Рецепт',syn:[],cat:CM[x.category]?x.category:guess(x.name),meth:x.method||'raw',servings:Math.max(1,x.servings||1),yield:x.yield_g>0?x.yield_g:0,yw:x.yield_g>0,ings,steps:(x.steps||[]).slice(0,14),_new:true,src:P.files.length?'photo':'name',_ai:{note:x.note||'',sest:!!x.servings_estimated,gen:!!x.steps_generated}};
   if(img)r.img=img; if(!r.yw){ r.yield=0 } return r }
 // ---- редактор: обложка, категория, шаги (вставляется в openRecipe)
-function editorTop(RE){ return `<div class="rcovwrap">${cover(RE,'big')}<div class="rcovb"><label class="btn s sm">📷 ${RE.img?'Сменить':'Обложка'}<input type="file" id="rcovin" accept="image/*" hidden></label>${RE.img?'<button class="btn s sm" data-rcovdel="1">Убрать</button>':''}</div></div>
+function editorTop(RE){ return `${RE._auto?'<div class="hint rsaved">✓ Сохранено в «Рецепты» — можно поправить и нажать «Сохранить»</div>':''}<div class="rcovwrap">${cover(RE,'big')}<div class="rcovb"><label class="btn s sm">📷 ${RE.img?'Сменить':'Обложка'}<input type="file" id="rcovin" accept="image/*" hidden></label>${RE.img?'<button class="btn s sm" data-rcovdel="1">Убрать</button>':''}</div></div>
   ${RE._ai&&RE._ai.note?`<div class="hint rnote">🤖 ${esc(RE._ai.note)}${RE.ings.some(i=>i.est)?' · строки с ≈ — граммовки оценены, проверь':''}</div>`:RE.ings.some(i=>i.est)?'<div class="hint rnote">≈ — граммовки оценены, проверь</div>':''}` }
 function editorCat(RE){ const c=catOf(RE); return `<label>Категория</label><div class="rchips rsel">${CATS.map(k=>`<button class="rch${c===k[0]?' on':''}" data-rsetcat="${k[0]}">${k[2]} ${k[1]}</button>`).join('')}</div>` }
 function editorSteps(RE){ return `<h3>Приготовление${RE._ai&&RE._ai.gen?' <span class="mu">(примерно — от ИИ)</span>':''}</h3><textarea id="rst" rows="${Math.min(10,Math.max(3,(RE.steps||[]).length+1))}" placeholder="Каждый шаг с новой строки">${esc((RE.steps||[]).join('\n'))}</textarea>` }
@@ -87,9 +110,9 @@ function click(d,t){
   if(d.rcovdel){ syncRecipe(); syncExtra(RE); delete RE.img; openRecipe(); return true }
   return false }
 function change(t){
-  if(t.id==='rpin'){ const fs=[...(t.files||[])]; t.value=''; if(fs.length)phOpen(fs); return true }
+  if(t.id==='rpin'){ const fs=[...(t.files||[])]; t.value=''; if(fs.length){ phOpen(fs); phGo() } return true }  // выбрал фото — сразу распознаём
   if(t.id==='rpadd'){ const P=RC.ph, fs=[...(t.files||[])]; t.value=''; if(!P||!fs.length)return true; P.hint=(($('#rphint')||{}).value||'').trim(); fs.slice(0,4-P.files.length).forEach(f=>{P.files.push(f);P.urls.push(URL.createObjectURL(f))}); phRender(); return true }
   if(t.id==='rcovin'){ const f=t.files&&t.files[0]; t.value=''; if(!f||!RE)return true; syncRecipe(); syncExtra(RE); coverFrom(URL.createObjectURL(f),null).then(u=>{ if(u&&RE){RE.img=u; openRecipe()} }); return true }
   return false }
-G.RCP={CATS,CM,catOf,emo,cover,view,pickerHtml,vrecRefresh,useRecipe,porcHtml,phOpen,fromAI,editorTop,editorCat,editorSteps,syncExtra,click,change,guess,state:RC};
+G.RCP={coverFrom,dishRect,CATS,CM,catOf,emo,cover,view,pickerHtml,vrecRefresh,useRecipe,porcHtml,phOpen,fromAI,editorTop,editorCat,editorSteps,syncExtra,click,change,guess,state:RC};
 })(window);

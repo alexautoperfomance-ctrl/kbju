@@ -19,23 +19,26 @@ async def main():
       pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='warning' and '[kbju]' in m.text and LOGS.append(m.text))
       await pg.clock.set_fixed_time(datetime.datetime(2026,12,1,13,0,tzinfo=TZ)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
       S=lambda: pg.evaluate("window.__kbju.S")
-      if sc=='light': chk('v1.22.0' in await pg.inner_text('#ver'),'версия 1.22.0')
+      if sc=='light': chk('v1.22.1' in await pg.inner_text('#ver'),'версия 1.22.1')
       # пустая вкладка
       await pg.click('[data-tab=recipes]'); await pg.wait_for_selector('.rempty'); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-1-recipes-empty.png')
-      async def from_photo(files,hint=None,by_name=False):
+      async def from_photo(files,hint=None,by_name=False,auto=False):
         if by_name:
           await pg.click('[data-rbyname]'); await pg.wait_for_selector('#rphint')
           if files: await pg.set_input_files('#rpadd',[IMG+f for f in files])
         else:
-          await pg.set_input_files('#rpin',[IMG+f for f in files]); await pg.wait_for_selector('#rpgo')
+          await pg.set_input_files('#rpin',[IMG+f for f in files])
+          if auto: return
+          await pg.wait_for_selector('#rpgo')
         if hint: await pg.fill('#rphint',hint)
         return
-      async def recognize():
-        await pg.click('#rpgo'); await pg.wait_for_selector('#rn',timeout=90000); await pg.wait_for_timeout(400)
+      async def recognize(auto=False):
+        if not auto: await pg.click('#rpgo')
+        await pg.wait_for_selector('#rn',timeout=90000); await pg.wait_for_timeout(400)
         return await pg.evaluate("({name:document.querySelector('#rn').value,ings:[...document.querySelectorAll('#sbody .it.ri')].map(e=>e.innerText.replace(/\\n/g,' | ')),cat:(document.querySelector('.rsel .rch.on')||{}).textContent,img:!!document.querySelector('.rcovwrap img'),steps:document.querySelector('#rst').value.split('\\n').length,note:(document.querySelector('.rnote')||{textContent:''}).textContent})")
       # 1) страница кулинарной книги (плов)
-      await from_photo(['t3_cookbook_plov.jpg']); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-2-photo-sheet.png')
-      r=await recognize(); print(sc,'plov:',r)
+      await from_photo(['t3_cookbook_plov.jpg'],auto=True); await pg.wait_for_selector('.rscan'); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-2-photo-progress.png')
+      r=await recognize(True); chk(await pg.locator('.rsaved').count()==1 and len((await S())['recipes'])==1,f'{sc}: одно фото → рецепт сохранён сам, без кнопок'); print(sc,'plov:',r)
       chk('плов' in r['name'].lower() and len(r['ings'])>=7 and r['img'] and 'Вторые' in (r['cat'] or '') and r['steps']>=5,f'{sc}: книга → «{r["name"]}», {len(r["ings"])} ингр., категория {r["cat"]}, обложка из фото, {r["steps"]} шагов')
       await pg.screenshot(path=f'{OUT}{sc}-3-recipe-preview.png')
       await pg.evaluate("document.querySelector('#sheet .sbody, #sbody').scrollTop=99999"); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{OUT}{sc}-3b-recipe-preview-bottom.png')
@@ -47,11 +50,11 @@ async def main():
       await pg.fill('#rn','Плов с курицей'); await pg.evaluate("document.querySelector('#rst').value+='\\nПодавать с салатом из свежих овощей.'")
       await pg.click('[data-rsave]'); await pg.wait_for_timeout(400)
       st=await S(); pl=[x for x in st['recipes'] if x['name']=='Плов с курицей'][0]
-      chk(pl.get('img','').startswith('data:image/jpeg') and pl['cat']=='main' and any('рис' in i['n'] and i['g']==320 for i in pl['ings']) and not any('зира' in i['n'] for i in pl['ings']) and pl['steps'][-1].startswith('Подавать') and '_ai' not in pl and '_new' not in pl,
+      chk(pl.get('img','').startswith('data:image/jpeg') and pl['cat']=='main' and any('рис' in i['n'] and i['g']==320 for i in pl['ings']) and not any('зира' in i['n'] for i in pl['ings']) and pl['steps'][-1].startswith('Подавать') and '_ai' not in pl and '_new' not in pl and '_auto' not in pl and len(st['recipes'])==1,
           f'{sc}: {[(i["n"],i["g"]) for i in pl["ings"]]} cat={pl["cat"]} keys={sorted(pl)} сохранён: обложка {len(pl.get("img",""))//1024} КБ, рис 320 г, без зиры, шаги {len(pl["steps"])}, {pl["servings"]} порц.')
       # 2) печатный список, 3) рукописный, 4) фото блюда + название, 5) только название
       for files,hint,byn,exp,cat in [(['t1_printed_syrniki.jpg'],None,False,'сырник','Завтраки'),(['t2_handwritten_borsch.jpg'],None,False,'борщ','Супы'),(['dish_caesar.jpg'],'Цезарь с курицей',True,'цезар','Салаты'),([],'Оливье',True,'оливье','Салаты')]:
-        await from_photo(files,hint,byn); r=await recognize(); print(sc,exp,':',r['name'],r['cat'],len(r['ings']),'img',r['img'],'|',r['note'][:80])
+        await from_photo(files,hint,byn,auto=not byn); r=await recognize(auto=not byn); print(sc,exp,':',r['name'],r['cat'],len(r['ings']),'img',r['img'],'|',r['note'][:80])
         chk(exp in r['name'].lower() and cat in (r['cat'] or '') and len(r['ings'])>=4 and (r['img']==(exp=='цезар')),f'{sc}: {files or "название"} → «{r["name"]}» [{r["cat"]}] {len(r["ings"])} ингр., обложка {r["img"]}')
         if exp=='борщ': await pg.screenshot(path=f'{OUT}{sc}-3c-handwritten-preview.png')
         await pg.click('[data-rsave]'); await pg.wait_for_timeout(400)

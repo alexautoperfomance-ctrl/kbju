@@ -23,7 +23,7 @@ async def main():
     await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); pg=await c.new_page()
     pg.on('console',lambda m: m.type=='error' and errs.append(m.text)); pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    assert 'v1.22.0' in await pg.inner_text('#ver')
+    assert 'v1.22.1' in await pg.inner_text('#ver')
     assert await pg.locator('text=🔊').count()==0, 'нет кнопок озвучки'
     # --- микрофон v1.21 (Web Speech-запасной путь): рестарты сессий без дублей, стоп по нажатию; ниже — авто-стоп по паузе
     await pg.evaluate("window.__chunks=['на завтрак два яйца','и кофе с молоком','на обед 200 грамм гречки и куриная грудка']")

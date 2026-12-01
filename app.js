@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.22.0';
+const VER='1.22.1';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -624,7 +624,7 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
   if(d.userec){ const id=d.userec; RE=null; if(tab!=='diary'){ cur=dk(); tab='diary'; render() } openVoice(cur===dk()?KP.defaultMeal():'обед'); RCP.useRecipe(id); return }
   if(d.radd){ syncRecipe(); openPicker('',f=>{RE.ings.push({n:f.n,g:f.po||100,k:f.k,p:f.p,f:f.f,c:f.c,m:f.m||microOf(f.n)||undefined}); openRecipe()}); return }
   if(d.rvoice){ syncRecipe(); openVoice(null,'recipe'); return } if(d.rdel){ syncRecipe(); RE.ings.splice(+d.rdel,1); openRecipe(); return }
-  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new; delete RE._ai; if(!RE.cat)RE.cat=RCP.catOf(RE);
+  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new; delete RE._ai; delete RE._auto; if(!RE.cat)RE.cat=RCP.catOf(RE);
     const i=S.recipes.findIndex(r=>r.id===RE.id); if(i>=0)S.recipes[i]=RE; else S.recipes.push(RE); try{ save() }catch(e){ delete RE.img; try{ save(); toast('Память браузера заполнена — рецепт сохранён без обложки') }catch(e2){ toast('Не удалось сохранить: память браузера заполнена'); return } } dirty(); RCP.state.cat='all'; RE=null; closeSheet(); tab='recipes'; render(); toast('Рецепт сохранён'); return }
   if(d.rremove){ if(!confirm('Удалить рецепт?'))return; S.recipes=S.recipes.filter(r=>r.id!==RE.id); save(); dirty(); RE=null; closeSheet(); render(); return }
   if(d.savegoals){ ['k','p','f','c','w'].forEach(k=>S.goals[k]=R(+$('#g'+k).value||S.goals[k])); save(); toast('Цели сохранены'); render(); return }
