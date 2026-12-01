@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.19.2';
+const VER='1.20.0';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -69,11 +69,20 @@ function periodAdvice(keys){ const g=S.goals, days=keys.filter(k=>day(k).length)
   if(days.length<keys.length*.6) out.push(['ℹ️','Записывай каждый день — так статистика будет точнее.']);
   return out }
 // ---------- рендер ----------
-function ring(v,g,size,color,label,sub){ const r=size/2-7,C=2*Math.PI*r,p=Math.min(1,g?v/g:0),over=g&&v>g;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#eef1ef" stroke-width="11"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${over?'var(--red)':color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C*p} ${C}" transform="rotate(-90 ${size/2} ${size/2})"/><text x="50%" y="46%" text-anchor="middle" font-size="${size/5.2}" font-weight="700" fill="currentColor">${label}</text><text x="50%" y="64%" text-anchor="middle" font-size="${size/11}" fill="#738078">${sub}</text></svg>` }
+function ring(v,g,size,color,label,sub,sw){ sw=sw||Math.max(7,Math.round(size/9)); const r=size/2-sw/2-1,C=2*Math.PI*r,p=Math.min(1,g?v/g:0),over=g&&v>g*1.05, c=size/2;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" style="stroke:var(--track)" stroke-width="${sw}"/><circle cx="${c}" cy="${c}" r="${r}" fill="none" style="stroke:${over?'var(--red)':color};transition:stroke-dasharray .6s ease-out" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${p>0?Math.max(.01,C*p):0} ${C}" transform="rotate(-90 ${c} ${c})"/><text x="50%" y="${sub?'47%':'50%'}" dominant-baseline="middle" text-anchor="middle" font-size="${size/(sub?4.6:3.6)}" font-weight="700" style="fill:currentColor;letter-spacing:-.02em">${label}</text>${sub?`<text x="50%" y="67%" text-anchor="middle" font-size="${size/10.5}" style="fill:var(--mu)">${sub}</text>`:''}</svg>` }
 function bar(name,v,g,col){ return `<div class="bar"><div class="t"><span>${name}</span><span><b>${R(v)}</b> / ${R(g)} г</span></div><div class="tr"><i style="width:${Math.min(100,g?v/g*100:0)}%;background:${v>g*1.1?'var(--red)':col}"></i></div></div>` }
+function mring(name,v,g,col){ const pc=g?R(v/g*100):0; return `<div class="mrg">${ring(v,g,58,col,pc+'%','',7)}<span class="ml">${name}</span><span class="mv"><b>${R(v)}</b> / ${R(g)} г</span></div>` }
 function summary(t,g,mul){ mul=mul||1; const left=R(g.k*mul-t.k);
-  return `<div class="sum">${ring(t.k,g.k*mul,92,'var(--K)',R(t.k),left>=0?'осталось '+left:'перебор '+(-left))}<div class="bars">${bar('Белки',t.p,g.p*mul,'var(--P)')}${bar('Жиры',t.f,g.f*mul,'var(--F)')}${bar('Углеводы',t.c,g.c*mul,'var(--C)')}<div class="mu">цель ${R(g.k*mul)} ккал</div></div></div>` }
+  return `<div class="sum"><div class="kring">${ring(t.k,g.k*mul,104,'var(--K)',R(t.k),left>=0?'осталось '+left:'перебор '+(-left),10)}</div><div class="mrings">${mring('Белки',t.p,g.p*mul,'var(--P)')}${mring('Жиры',t.f,g.f*mul,'var(--F)')}${mring('Углеводы',t.c,g.c*mul,'var(--C)')}<div class="mgoal">цель ${R(g.k*mul)} ккал</div></div></div>` }
+// v1.20: иконки нижней панели (контур, как в iOS)
+const NAVI=(()=>{ const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return {diary:sv('<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6.5A1.5 1.5 0 0 1 5 18.5z"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19M9 7.5h6M9 11h4"/>'),
+   menu:sv('<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2.2 1.2-3.5 3.6-3.5 7v3H17"/>'),
+   stats:sv('<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>'),
+   recipes:sv('<path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM2.5 11h19M9 7c0-1.2 1-1.6 1-2.8M13 7c0-1.2 1-1.6 1-2.8"/>'),
+   goals:sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'),
+   more:sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')} })();
 const LIQ=/^(вода|молоко|кефир|ряженка|снежок|айран|тан|сок|нектар|морс|компот|квас|пиво|вино|сидр|чай|кофе|какао|капучино|латте|раф|американо|лимонад|газировка|кола|добрый|энергетик|бульон|коктейль|смузи|йогурт питьевой)/;
 const isLiq=f=>!!(f&&(f.ml||/drink/.test(f.cat||'')||LIQ.test(String(f.n).toLowerCase())));
 const uL=it=>isLiq(it&&it.food)?'мл':'г';
@@ -89,7 +98,7 @@ function tipsHtml(L,g){ const a=lastAdv.micro; if(!a||!L.length)return ''; const
 let lastAdv={};
 function render(){ $('#dlabel').textContent=tab==='diary'||(tab==='stats'&&statMode==='day')?fmtD(cur):({menu:'Меню на неделю',stats:'Статистика',recipes:'Рецепты',goals:'Цели',more:'Ещё'})[tab];
   $('#prev').style.visibility=$('#next').style.visibility=(tab==='diary'||tab==='stats')?'visible':'hidden';
-  $('#nav').innerHTML=[['diary','📒','Дневник'],['menu','🍽','Меню'],['stats','📊','Статистика'],['recipes','🍲','Рецепты'],['goals','🎯','Цели'],['more','⚙️','Ещё']].map(([k,i,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}"><b>${i}</b>${n}</button>`).join('');
+  $('#nav').innerHTML=[['diary','📒','Дневник'],['menu','🍽','Меню'],['stats','📊','Статистика'],['recipes','🍲','Рецепты'],['goals','🎯','Цели'],['more','⚙️','Ещё']].map(([k,i,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${NAVI[k]||''}<b>${i}</b>${n}</button>`).join('');
   $('#app').innerHTML=({diary:vDiary,menu:vMenu,stats:vStats,recipes:vRecipes,goals:vGoals,more:vMore})[tab](); if(tab==='diary')animMicro(); if(!render.keep)window.scrollTo(0,0); render.keep=false }
 function vDiary(){ const L=day(cur), t=tot(L), g=S.goals, w=S.water[cur]||0; const adv=advice(L,g,{water:w}); lastAdv.day=adv;
   let h=`<div class="card">${summary(t,g)}</div>`+calHtml()+diaryMicro(L);
@@ -124,25 +133,25 @@ function diaryMicro(L){ const a=MICROS.analyze([L],S.prof,MK,microLookup); lastA
 function animMicro(){ requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('.dmr i[data-w]').forEach(i=>{ i.style.width=i.dataset.w+'%'; microPrev[i.parentNode.parentNode.dataset.mic]=+i.dataset.w }))) }
 function periodKeys(mode){ const n=mode==='week'?7:30; return Array.from({length:n},(_,i)=>addD(cur,i-n+1)) }
 function chart(keys,key,goal,col,unit){ const W=400,H=95,vals=keys.map(k=>tot(day(k))[key]),mx=Math.max(goal*1.25,...vals,1),bw=W/keys.length;
-  let s=`<svg viewBox="0 0 ${W} ${H+16}" width="100%"><line x1="0" x2="${W}" y1="${H-goal/mx*H}" y2="${H-goal/mx*H}" stroke="#738078" stroke-dasharray="4 4" stroke-width="1"/>`;
-  vals.forEach((v,i)=>{const h=v/mx*H; s+=`<rect x="${i*bw+bw*.15}" y="${H-h}" width="${bw*.7}" height="${h}" rx="${Math.min(4,bw*.2)}" fill="${v>goal*1.08&&key==='k'?'#e04848':col}"/>`;
-   if(keys.length<=7||i%5===0) s+=`<text x="${i*bw+bw/2}" y="${H+13}" font-size="11" text-anchor="middle" fill="#738078">${keys.length<=7?pd(keys[i]).toLocaleDateString('ru-RU',{weekday:'short'}):pd(keys[i]).getDate()}</text>`});
+  let s=`<svg viewBox="0 0 ${W} ${H+16}" width="100%"><line x1="0" x2="${W}" y1="${H-goal/mx*H}" y2="${H-goal/mx*H}" style="stroke:var(--mu)" stroke-dasharray="4 4" stroke-width="1"/>`;
+  vals.forEach((v,i)=>{const h=v/mx*H; s+=`<rect x="${i*bw+bw*.15}" y="${H-h}" width="${bw*.7}" height="${h}" rx="${Math.min(4,bw*.2)}" style="fill:${v>goal*1.08&&key==='k'?'var(--red)':col}"/>`;
+   if(keys.length<=7||i%5===0) s+=`<text x="${i*bw+bw/2}" y="${H+13}" font-size="11" text-anchor="middle" style="fill:var(--mu)">${keys.length<=7?pd(keys[i]).toLocaleDateString('ru-RU',{weekday:'short'}):pd(keys[i]).getDate()}</text>`});
   return s+`</svg>` }
 function macroChart(keys){ const W=400,H=80,bw=W/keys.length; let mx=1; const ts=keys.map(k=>tot(day(k))); ts.forEach(t=>mx=Math.max(mx,t.p*4+t.f*9+t.c*4));
-  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`; ts.forEach((t,i)=>{let y=H;[['p',4,'#3b82f6'],['f',9,'#f59e0b'],['c',4,'#a855f7']].forEach(([k,m,c])=>{const h=t[k]*m/mx*H;y-=h;s+=`<rect x="${i*bw+bw*.15}" y="${y}" width="${bw*.7}" height="${h}" fill="${c}"/>`})}); return s+'</svg>' }
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`; ts.forEach((t,i)=>{let y=H;[['p',4,'var(--P)'],['f',9,'var(--F)'],['c',4,'var(--C)']].forEach(([k,m,c])=>{const h=t[k]*m/mx*H;y-=h;s+=`<rect x="${i*bw+bw*.15}" y="${y}" width="${bw*.7}" height="${h}" style="fill:${c}"/>`})}); return s+'</svg>' }
 function topFoods(list){ const m={}; list.forEach(e=>{const x=m[e.name]||(m[e.name]={n:e.name,k:0,c:0,p:0});x.k+=e.k;x.c++;x.p+=e.p}); return Object.values(m).sort((a,b)=>b.k-a.k).slice(0,8) }
 function vStats(){ const seg=`<div class="seg">${[['day','День'],['week','Неделя'],['month','Месяц']].map(([k,n])=>`<button data-sm="${k}" class="${statMode===k?'on':''}">${n}</button>`).join('')}</div>`; const g=S.goals;
   if(statMode==='day'){ const L=day(cur),t=tot(L),kc=t.p*4+t.f*9+t.c*4||1;
     let h=seg+`<div class="card">${summary(t,g)}</div><div class="card"><h2>По приёмам пищи</h2>${MEALS.map(m=>{const x=tot(L.filter(e=>e.meal===m));return `<div class="kv"><span>${MI[m]} ${m}</span><span><b>${R(x.k)}</b> ккал · ${chips(x)}</span></div>`}).join('')}
-     <h3>Доля калорий</h3><div class="tr" style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eef1ef"><i style="width:${t.p*4/kc*100}%;background:var(--P)"></i><i style="width:${t.f*9/kc*100}%;background:var(--F)"></i><i style="width:${t.c*4/kc*100}%;background:var(--C)"></i></div>
+     <h3>Доля калорий</h3><div class="tr" style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--track)"><i style="width:${t.p*4/kc*100}%;background:var(--P)"></i><i style="width:${t.f*9/kc*100}%;background:var(--F)"></i><i style="width:${t.c*4/kc*100}%;background:var(--C)"></i></div>
      <div class="mu">Белки ${R(t.p*4/kc*100)}% · Жиры ${R(t.f*9/kc*100)}% · Углеводы ${R(t.c*4/kc*100)}%</div></div>`;
     const tf=topFoods(L); h+=`<details class="card col" data-k="c_topd" ${S.set.c_topd?'open':''}><summary class="row"><h2 class="sp">Топ продуктов дня</h2><span class="chev">›</span></summary>${tf.length?tf.map(x=>`<div class="kv"><span>${esc(x.n)}</span><b>${R(x.k)} ккал</b></div>`).join(''):'<div class="empty">Нет записей</div>'}</details>`;
     lastAdv.stat=advice(L,g,{water:S.water[cur]||0}); return h+vNutri([cur])+microBlock([cur])+advHtml(lastAdv.stat,'stat') }
   const keys=periodKeys(statMode), act=keys.filter(k=>day(k).length), n=Math.max(1,act.length), all=keys.flatMap(day), T=tot(all), av={k:T.k/n,p:T.p/n,f:T.f/n,c:T.c/n};
   let h=seg+`<div class="card"><h2>Среднее за день <span class="mu">(${act.length} дн. с записями)</span></h2>${summary(av,g)}</div>`+vNutri(keys)+microBlock(keys);
-  h+=`<div class="card"><h2>Калории <span class="mu">— пунктир: цель ${g.k}</span></h2>${chart(keys,'k',g.k,'#0f7a5a')}</div>`;
+  h+=`<div class="card"><h2>Калории <span class="mu">— пунктир: цель ${g.k}</span></h2>${chart(keys,'k',g.k,'var(--g)')}</div>`;
   h+=`<div class="card"><h2>Б/Ж/У (ккал) <span class="mu"><span style="color:var(--P)">■</span> Б <span style="color:var(--F)">■</span> Ж <span style="color:var(--C)">■</span> У</span></h2>${macroChart(keys)}<div class="g3" style="margin-top:6px;text-align:center"><div><b>${R(av.p)}</b><div class="mu">белки ср., г</div></div><div><b>${R(av.f)}</b><div class="mu">жиры ср., г</div></div><div><b>${R(av.c)}</b><div class="mu">углеводы ср., г</div></div></div></div>`;
-  h+=`<details class="card col" data-k="c_prot" ${S.set.c_prot?'open':''}><summary class="row"><h2 class="sp">Белок по дням</h2><span class="chev">›</span></summary>${chart(keys,'p',g.p,'#3b82f6')}</details>`;
+  h+=`<details class="card col" data-k="c_prot" ${S.set.c_prot?'open':''}><summary class="row"><h2 class="sp">Белок по дням</h2><span class="chev">›</span></summary>${chart(keys,'p',g.p,'var(--P)')}</details>`;
   const tf=topFoods(all); h+=`<details class="card col" data-k="c_top" ${S.set.c_top?'open':''}><summary class="row"><h2 class="sp">Топ продуктов</h2><span class="chev">›</span></summary>${tf.length?tf.map(x=>`<div class="kv"><span>${esc(x.n)} <span class="mu">×${x.c}</span></span><b>${R(x.k)} ккал</b></div>`).join(''):'<div class="empty">Нет записей</div>'}</details>`;
   lastAdv.stat=periodAdvice(keys); return h+advHtml(lastAdv.stat,'stat') }
 function vNutri(keys){ const ma=MICROS.analyze(keys.map(day),S.prof,MK,microLookup); const r=NUTRI.analyze({days:keys.map(k=>({key:k,entries:day(k),water:S.water[k]||0})),goals:S.goals,prof:S.prof,tdee:mifflin(S.prof).tdee,mode:statMode,trackWater:S.set.water,micro:ma.list,microAdvice:d=>MICROS.gapAdvice(d,self.FOODS,MK,self.MICRO)});
@@ -282,7 +291,7 @@ function vGoals(){ const g=S.goals,p=S.prof,m=mifflin(p);
   <label>Цель</label><select id="cg">${[['lose','похудение (−18%)'],['keep','поддержание'],['gain','набор массы (+10%)']].map(([v,n])=>`<option value="${v}" ${p.goal===v?'selected':''}>${n}</option>`).join('')}</select>
   <div id="calc" style="margin-top:8px">${calcHtml(m)}</div><button class="btn w s" data-applycalc="1">Применить к целям</button></div>` }
 const calcHtml=m=>`<div class="kv"><span>Базовый обмен</span><b>${R(m.bmr)} ккал</b></div><div class="kv"><span>С активностью</span><b>${R(m.tdee)} ккал</b></div><div class="kv"><span>Рекомендуемо</span><b>${m.k} ккал · Б ${m.p} · Ж ${m.f} · У ${m.c}</b></div>`;
-function vMore(){ return `<div class="card"><h2>Настройки</h2><div class="tog"><span>💧 Учёт воды</span><input type="checkbox" id="swater" ${S.set.water?'checked':''}></div><div class="row" style="margin:6px 0"><button class="btn s sp" data-sources="1">📚 Источники данных</button></div><div class="tog"><span>🐞 Отладка микрофона (строка событий)</span><input type="checkbox" id="smicdbg" ${S.set.micdbg?'checked':''}></div>
+function vMore(){ return `<div class="card"><h2>Настройки</h2><div class="tog"><span>💧 Учёт воды</span><input type="checkbox" id="swater" ${S.set.water?'checked':''}></div><div class="tog"><span>🤖 ИИ-разбор фраз <span class="mu">(без сети — локально)</span></span><input type="checkbox" id="sai" ${S.set.aiOff?'':'checked'}></div><div class="row" style="margin:6px 0"><button class="btn s sp" data-sources="1">📚 Источники данных</button></div><div class="tog"><span>🐞 Отладка микрофона (строка событий)</span><input type="checkbox" id="smicdbg" ${S.set.micdbg?'checked':''}></div>
   <div class="mu">Голос: ${SR?'распознавание речи доступно':'встроенное распознавание недоступно — используй 🎤 на клавиатуре iPhone'}${isIOS?' · iOS':''}${standalone?' · приложение':''}</div></div>
   <div class="card"><h2>Данные</h2><div class="mu">Всё хранится только на этом устройстве. Делай резервную копию.</div><div class="row" style="margin-top:8px"><button class="btn s sp" data-export="1">⬇️ Экспорт</button><label class="btn s sp" style="margin:0;text-align:center;color:var(--g);font-size:.95rem">⬆️ Импорт<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   <button class="btn r w" style="margin-top:8px" data-wipe="1">Удалить все данные</button></div>
@@ -292,7 +301,7 @@ function vMore(){ return `<div class="card"><h2>Настройки</h2><div clas
 function sheet(html,n){ const s=$(n===2?'#sheet2':'#sheet'); $(n===2?'#sbody2':'#sbody').innerHTML=html; s.classList.add('on') }
 function closeSheet(n){ $(n===2?'#sheet2':'#sheet').classList.remove('on'); micCancel() }
 let V={items:[],mode:'diary',meal:null}; // голосовой ввод
-function openVoice(meal,mode){ V={items:[],mode:mode||'diary',meal:meal||null}; renderVoice(); if(isIOS){ const t=$('#vt'); if(t)try{t.focus()}catch(e){} } }
+function openVoice(meal,mode){ if(typeof AIP!=='undefined'&&!window.__KBJU_NOAI&&!S.set.aiOff)AIP.warm(); V={items:[],mode:mode||'diary',meal:meal||null}; renderVoice(); if(isIOS){ const t=$('#vt'); if(t)try{t.focus()}catch(e){} } }
 function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'«500 грамм риса, 400 грамм говядины, 2 моркови, луковица, 3 ложки масла»':'«на завтрак два яйца и кофе с молоком, на обед 200 грамм гречки и куриная грудка»';
   sheet(`<div class="sh"><h2>${rm?'Ингредиенты голосом':'Что ты съел?'}</h2><button class="x" data-close="1">✕</button></div>
   ${KBD()?`<div class="hint kbdh">🎤 Диктуй <b>кнопкой микрофона на клавиатуре</b> (справа внизу) — потом «Разобрать».<br><span class="mu">Можно подряд: «порция гречки 277 г, банка колы Добрый 0,33».</span><br><button class="chip" data-srretry="1">🎙️ попробовать микрофон приложения ещё раз</button></div>`:`<button class="mic" id="mic" data-mict="vt" data-mica="parse" aria-label="Микрофон">🎙️</button><div class="mu" style="text-align:center" id="mst">${SR?'Нажми и говори':'Нажми 🎙️ или 🎤 на клавиатуре'}</div>
@@ -302,7 +311,7 @@ function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'«500 грамм ри
   <div id="vres" style="margin-top:10px"></div>`); }
 function renderItems(){ const el=$('#vres'); if(!el)return; if(!V.items.length){el.innerHTML='';return} const rm=V.mode==='recipe'; V.items.forEach(warnOf);
   const t=tot(V.items.filter(i=>i.food));
-  el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
+  el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'}${it.ai?'<span class="aitag" title="разобрано ИИ">ИИ</span>':''} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
    <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>
    ${it.food?`<div class="mu" style="margin-top:4px">${chips(it)} <span>«${esc(it.raw)}»</span></div>`:''}${it.note?`<div class="mu inote">🍽 ${esc(it.note)}</div>`:''}${it.fix&&it.fix.length?`<div class="mu ifix">✏️ исправлено: ${esc(it.fix.join(', '))}</div>`:''}<div class="iwarn"${it.warn?'':' hidden'}>${esc(it.warn||'')}</div>
    ${!it.food?`<div class="cands"><span class="mu">${it.cands&&it.cands.length?'Похожее: ':'В базе нет. '}</span>${(it.cands||[]).map((c,j)=>`<button class="chip" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">найти / добавить…</button></div>`:''}
@@ -312,10 +321,17 @@ const CHP={}; function loadChain(m){ return CHP[m.s]||(CHP[m.s]=Promise.all(m.f.
 function doParse(text){ const need=doParse.skip?[]:KP.chainNeeds(text); if(need.length){ mst&&mst('Загружаю '+need.map(m=>'«'+m.sh+'»').join(', ')+'…'); Promise.all(need.map(loadChain)).then(()=>{ mst&&mst(SR?'Нажми и говори':''); doParse(text) },()=>{ toast('Меню места не загрузилось — считаю по общей базе'); doParse.skip=true; try{doParse(text)}finally{doParse.skip=false} }); return }
   const mealSel=$('#vmeal')&&$('#vmeal').value;
   if(V.mode!=='recipe'){ const dsh=DICT.dish(text,Object.assign(dictOpt(),{meal:mealSel||V.meal||(cur===dk()?KP.defaultMeal():'обед')})); if(dsh){ if(mealSel)dsh.meal=mealSel; dsh.eat=null; dsh.rec=false; V.dish=dsh; V.items=[]; renderDish(); return } }
-  V.dish=null; const r=KP.parse(text,{index:index(),meal:mealSel||V.meal||(cur===dk()?null:'обед')||KP.defaultMeal(),noMeals:V.mode==='recipe'||!!mealSel});
+  V.dish=null; if(aiTry(text,mealSel))return; const r=KP.parse(text,{index:index(),meal:mealSel||V.meal||(cur===dk()?null:'обед')||KP.defaultMeal(),noMeals:V.mode==='recipe'||!!mealSel});
   r.forEach(x=>{ if(!x.meal)x.meal=mealSel||V.meal||KP.defaultMeal(); if(mealSel)x.meal=mealSel }); V.items=V.items.concat(r); renderItems();
   if(!r.length)toast('Не понял. Попробуй: «200 грамм гречки»') }
 // ---- 🍲 блюдо из диктовки: одна карточка, ингредиенты галочками ----
+// v1.20.0: сначала ИИ-разбор (6 с), при ошибке/таймауте/офлайне — локальный парсер. Сети (Додо и т. п.) и рецепты — локально (официальные меню).
+function aiTry(text,mealSel){ if(doParse.local||V.mode==='recipe'||window.__KBJU_NOAI||S.set.aiOff||typeof AIP==='undefined'||navigator.onLine===false||KP.chainIn(text))return false;
+  const tok=doParse.tok=(doParse.tok||0)+1, V0=V, el=$('#vres'); if(el&&!V.items.length)el.innerHTML='<div class="aibusy"><span class="spin"></span>Разбираю…</div>'; const vp=$('#vparse'); if(vp)vp.disabled=true;
+  const done=()=>{ const b=$('#vparse'); if(b)b.disabled=false; const w=document.querySelector('#vres .aibusy'); if(w)w.remove() };
+  AIP.call(text).then(list=>{ if(tok!==doParse.tok||V!==V0)return; done(); const meal=mealSel||V.meal||(cur===dk()?KP.defaultMeal():'обед'); const r=AIP.toItems(KP,index(),list,meal); if(mealSel)r.forEach(x=>x.meal=mealSel); V.items=V.items.concat(r); renderItems() },
+    e=>{ if(tok!==doParse.tok||V!==V0)return; done(); console.warn('[kbju] ИИ-разбор недоступен, считаю локально:',e&&e.message); doParse.local=true; try{doParse(text)}finally{doParse.local=false} });
+  return true }
 function dishCalcV(){ const d=V.dish, x=DICT.dishCalc(d,COOK,MK); d.calc=x; const eat=d.eat==null?x.cooked:Math.min(d.eat,x.cooked||d.eat); d.eatG=eat; const m=eat/100; d.part={k:x.k*m,p:x.p*m,f:x.f*m,c:x.c*m}; return x }
 function dishSum(){ const d=V.dish, x=d.calc, pt=d.part, whole=d.eat==null||d.eatG>=x.cooked;
   return `<div class="kv"><span>Готово ≈ <b>${R(x.cooked)} г</b></span><span class="mu">сырых ${R(x.raw)} г${x.oil?' + масло '+x.oil+' г':''}</span></div>
@@ -590,7 +606,7 @@ document.addEventListener('input',e=>{ const t=e.target,d=t.dataset;
   if(t.id==='smicdbg'){S.set.micdbg=t.checked;save();const el=$('#micdbg');if(el){el.style.display=t.checked?'block':'none';el.textContent=t.checked?'🎙 отладка включена — нажми микрофон':''}return}
 });
 document.addEventListener('toggle',e=>{ const t=e.target; if(!t.classList)return; if(t.classList.contains('nutri')){S.set.nutriOpen=t.open;save()} else if(t.dataset&&t.dataset.k){S.set[t.dataset.k]=t.open;save()} },true);
-document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
+document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
   if(t.id==='imp'&&t.files[0]){ t.files[0].text().then(x=>{ const j=JSON.parse(x); if(!j.days)throw 0; if(!confirm('Заменить текущие данные импортом?'))return; S=Object.assign(def(),j); save(); dirty(); render(); toast('Импортировано') }).catch(()=>toast('Неверный файл')) } });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='pq'){e.preventDefault();showRes()} });
 $('#ver').textContent='v'+VER; render();

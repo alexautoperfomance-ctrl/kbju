@@ -1,0 +1,16 @@
+[Unit]
+Description=tb-kbju-parse (KBZHU AI phrase parser, xAI; 127.0.0.1:8791 behind tb-signal-https /kbju-api/)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+WorkingDirectory=/workspace/kbju_parse
+ExecStart=/usr/bin/python3 /workspace/kbju_parse/server.py
+Restart=always
+RestartSec=5
+Nice=5
+StandardOutput=append:/workspace/kbju_parse/service.log
+StandardError=append:/workspace/kbju_parse/service.log
+[Install]
+WantedBy=multi-user.target

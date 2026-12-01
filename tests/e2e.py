@@ -19,11 +19,11 @@ if(window.speechSynthesis){ speechSynthesis.speak=()=>{window.__tts++} }
 async def main():
   errs=[]
   async with async_playwright() as p:
-    b=await p.chromium.launch(); c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=2,locale='ru-RU',timezone_id='Asia/Novosibirsk')
+    b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); c=await b.new_context(viewport={'width':440,'height':956},device_scale_factor=2,locale='ru-RU',timezone_id='Asia/Novosibirsk')
     await c.add_init_script(FAKE); pg=await c.new_page()
     pg.on('console',lambda m: m.type=='error' and errs.append(m.text)); pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    assert 'v1.19.2' in await pg.inner_text('#ver')
+    assert 'v1.20.0' in await pg.inner_text('#ver')
     assert await pg.locator('text=🔊').count()==0, 'нет кнопок озвучки'
     # --- микрофон-переключатель: 3 сессии (iOS-рестарты) до нажатия «стоп»
     await pg.evaluate("window.__chunks=['на завтрак два яйца','и кофе с молоком','на обед 200 грамм гречки и куриная грудка']")
@@ -50,7 +50,7 @@ async def main():
     await pg.click('[data-water="250"]'); await pg.click('[data-water="250"]')
     await pg.screenshot(path='shots/diary-compact.png'); await pg.screenshot(path='shots/diary.png')
     assert not await pg.evaluate("document.querySelector('details[data-k=d_micro]').open"), 'свёрнуто по умолчанию'
-    vis=await pg.evaluate("(()=>{const m=[...document.querySelectorAll('.meal')];return [m[m.length-1].getBoundingClientRect().bottom,innerHeight]})()"); print('collapsed: last meal bottom',vis); assert vis[0]<800
+    vis=await pg.evaluate("(()=>{const m=[...document.querySelectorAll('.meal')];return [m[m.length-1].getBoundingClientRect().bottom,innerHeight]})()"); print('collapsed: last meal bottom',vis, await pg.evaluate("[...document.querySelectorAll('main>*')].map(e=>e.className+':'+Math.round(e.getBoundingClientRect().top)+'+'+e.offsetHeight).join(' | ')"), await pg.evaluate("[...document.querySelectorAll('.meal .mh, .meal .it')].map(e=>e.offsetHeight).join(',')")); assert vis[0]<800
     print('micro summary:',await pg.inner_text('#dmsum'))
     await pg.click('details[data-k=d_micro] summary h2'); await pg.wait_for_timeout(800)
     assert await pg.locator('.dmr').count()==30
