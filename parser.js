@@ -39,7 +39,10 @@ function norm(s){ return (' '+String(s).toLowerCase().replace(/ё/g,'е')+' ')
   .replace(/(?:диаметр\S*\s+|круг\S*\s+)?(\d{2})\s*(?:см|сантиметр\S*)(?=[\s.,;]|$)/g,' диам$1 ').replace(/(?:на\s+)?тонк\S*\s+тест\S*/g,' тонкоетесто ').replace(/(?:на\s+)?(?:традиционн\S*|пышн\S*|толст\S*)\s+тест\S*/g,' ').replace(/(\s)круг(?=\s)/g,'$1').replace(/макаронс\S*/g,'макаруны').replace(/(^|\s)(4|четыр\S*)\s+сыр\S*/g,(m,a,o,i,str)=>!/^\d/.test(o)||/пицц|додо|денс|доминос|dodo|domino/.test(str)?a+'четыресыра':m).replace(/(трайфл\S*|трифл\S*)\s+в\s+стаканчик\S*/g,'$1').replace(/(^|\s)0\s*,\s+(\d)/g,'$10.$2').replace(/(\d)[,.](\d)/g,'$1.$2').replace(/(\d)\s*(процент\S*|%)/g,'$1% ')
   .replace(/(\d)(г|гр|кг|мл|л|шт)(?=[\s.,;]|$)/g,'$1 $2').replace(/(\d)(гп|грм|грам|грамм|граммов|грамов|гм|кр|мд|мили|милли|млл)(?=[\s.,;]|$)/g,'$1 $2')
   .replace(/(\s)пол(?=(бутылк|упаковк|стакан|тарелк|порци|литр|кило|банк|ложк|кружк|чашк|пачк|плитк|батон|буханк|кусочк|кусок|куска|банан|яблок|апельсин|авокадо|огурц|помидор|грейпфрут|лимон|пицц|лепешк|лаваш|булк|багет|шаурм|шаверм|пачк))/g,'$1пол ')
-  .replace(/[«»"!?()]/g,' ').replace(/ - /g,' ').replace(/\s+/g,' ') }
+  .replace(/[«»"!?()]/g,' ').replace(/ - /g,' ').replace(/\s+/g,' ').replace(LATRX,(m,a,w)=>a+latW(w)) }
+// v1.22.3: латинские слова вкусов/продуктов → русские («caramel» = «карамель»)
+const LATRX=/(^|\s)(caramel\w*|karamel\w*|vanil\w*|vanill\w*|chocolat\w*|chokolat\w*|choco|strawberr\w*|banana\w*|pudding\w*|yog(?:h)?urt\w*|cherry|coconut|pistachio\w*)(?=\s|$)/g;
+function latW(w){ return /^(car|kar)/.test(w)?'карамель':/^van/.test(w)?'ваниль':/^cho/.test(w)?'шоколад':/^str/.test(w)?'клубника':/^ban/.test(w)?'банан':/^pud/.test(w)?'пудинг':/^yog/.test(w)?'йогурт':/^che/.test(w)?'вишня':/^coc/.test(w)?'кокос':'фисташка' }
 function tokens(s){ return (norm(s).match(/[a-zа-я0-9.%-]+/g)||[]).map(t=>t.replace(/^-+|-+$/g,'')).filter(Boolean) }
 function numVal(t){ if(/^0\d+$/.test(t))return parseFloat('0.'+t.slice(1)); /* «033» = 0,33 */ if(/^\d+(\.\d+)?$/.test(t))return parseFloat(t); return t in ONES?ONES[t]:null }
 // склеивает "двести пятьдесят", "два с половиной", "полтора"
@@ -136,13 +139,43 @@ function chainDetect(t){ for(const [,m,re] of chainRx()){ const x=re.exec(t); if
 function chainIn(text){ return !!chainDetect(norm(text)) }
 function chainLoaded(slug){ return (G.CHAINS||[]).some(c=>c.slug===slug) }
 function chainAll(t){ const out=[]; let rest=t; for(let k=0;k<4;k++){ const d=chainDetect(rest); if(!d)break; out.push(d); rest=d.rest } return out }
-function chainNeeds(text){ const seen={}; return chainAll(norm(text)).map(d=>d.meta).filter(m=>!chainLoaded(m.s)&&!seen[m.s]&&(seen[m.s]=1)) }
+function chainNeeds(text){ const seen={}; return chainAll(norm(text)).map(d=>d.meta).concat(brandsIn(text)).filter(m=>!chainLoaded(m.s)&&!seen[m.s]&&(seen[m.s]=1)) }
 function chainNeed(text){ return chainNeeds(text)[0]||null }
 // данные: сеть — {slug,name,short,items}; магазин — шарды {rows:[[name,k,p,f,c,g,fl]]} (fl: 1 мл, 2 только ккал)
 function chainAdd(meta,parts){ G.CHAINS=G.CHAINS||[]; if(chainLoaded(meta.s))return; let C;
-  if(meta.k==='s'){ const items=[]; parts.forEach(pt=>pt.rows.forEach(r=>{ const v={l:'',k:r[1]}; if(r[6]&2)v.est=1; else {v.p=r[2];v.f=r[3];v.c=r[4]} if(r[5])v.g=r[5]; if(r[6]&1)v.ml=1; items.push({n:r[0],cat:'',u:'',v:[v]}) }));
-    C={slug:meta.s,name:meta.n,short:meta.sh,store:true,items} } else C=parts[0];
+  if(meta.k==='s'){ const items=[]; parts.forEach(pt=>pt.rows.forEach(r=>{ const v={l:'',k:r[1]}; if(r[6]&2)v.est=1; else {v.p=r[2];v.f=r[3];v.c=r[4]} if(r[5])v.g=r[5]; if(r[6]&1)v.ml=1; if(r[7]>1)v.pop=r[7]; items.push({n:r[0],cat:'',u:'',v:[v]}) }));
+    C={slug:meta.s,name:meta.n,short:meta.sh,store:true,items}; if(meta.b)C.brand=1 } else C=parts[0];
   G.CHAINS.push(C); delete CIDX[meta.s] }
+// ---------- v1.22.3: бренды (cdata/bidx.js → G.BRAND_IDX, шарды cdata/br-*.json, лениво) ----------
+// канон: «хай протеин» = «high protein» = «высокое содержание белка» = протеин; «хайпер» = hyper; «эрманн» = ehrmann; вкусы — одним словом
+function canon(t){ return (' '+String(t).toLowerCase().replace(/ё/g,'е').replace(/[«»"()\/,;.!?]/g,' ')+' ').replace(/\s+/g,'  ')
+  .replace(/\s(?:high|хай)[\s-]*(?:protein|протеин)\S*|\sхайпротеин\S*/g,' протеин ').replace(/\s(?:с\s+)?высок\S*\s+содержани\S*\s+белк\S*/g,' протеин ')
+  .replace(/\s(?:высоко)?(?:протеинов|белков)\S*|\sпротеин\S*|\sprotein\S*/g,' протеин ').replace(/\s(?:high|хай)(?=\s)/g,' протеин ')
+  .replace(/\s(?:хайпер|хупер|гипер|сверх|hyper)(?=\s)/g,' hyper ').replace(/\s(?:ehrmann?|эрманн?|эрмана|эрманна|эрманну)(?=\s)/g,' ehrmann ')
+  .replace(/\s(?:caramel|karamel|карамел)\S*/g,' карамель ').replace(/\s(?:vanil|ванил)\S*/g,' ваниль ').replace(/\s(?:chocolat|chokolat|choco|шоколад)\S*/g,' шоколад ')
+  .replace(/\s(?:strawberr|клубни)\S*/g,' клубника ').replace(/\s(?:banan|банан)\S*/g,' банан ').replace(/\s(?:pudding|пудинг)\S*/g,' пудинг ').replace(/\s(?:yog(?:h)?urt|йогурт)\S*/g,' йогурт ')
+  .replace(/\s(?:danone|данон)\S*/g,' danone ').replace(/\s(?:activia|активиа|активия)\S*/g,' активиа ').replace(/\s(?:actimel|актимел)\S*/g,' актимель ').replace(/\s(?:charged|чаржед|чарджед)\S*/g,' charged ')
+  .replace(/\s(?:teos|теос)(?=\s)/g,' teos ').replace(/\s(?:epica|эпика|эпик)(?=\s)/g,' epica ').replace(/\s(?:exponenta|экспонент)\S*/g,' exponenta ').replace(/\s(?:bombbar|бомб+ар)\S*/g,' bombbar ')
+  .replace(/\s+/g,' ') }
+let BRX=null, BRX_SRC=null;
+function brandRx(){ const I=G.BRAND_IDX||[]; if(BRX&&BRX_SRC===I)return BRX; BRX_SRC=I; return BRX=I.map(m=>[m,new RegExp('\\s(?:'+m.rx.join('|')+')(?=\\s)'),new RegExp('(^|\\s)(?:'+m.rx.join('|')+')(?=\\s|$)','g')]) }
+function brandsIn(text){ const t=canon(text); return brandRx().filter(([m,re])=>re.test(t)).map(x=>x[0]) }
+let BMODW=null; // вкус не назван — все вкусы равны, решает популярность
+const BUNIT=/^(г|гр|грамм\S*|кг|мл|л|шт|штук\S*|порци\S*|стаканчик\S*|баночк\S*|упаковк\S*|пачк\S*|бутылк\S*)$/;
+// товар бренда: все слова запроса (кроме самого бренда) есть в названии; бренд/линейка в названии — бонус; несказанные вкусы — штраф
+function brandMatch(text,base){ const ms=brandsIn(text).filter(m=>chainLoaded(m.s)); if(!ms.length)return null; let best=null;
+  const bOK=base&&base.full&&base.all&&base.food&&base.food.src!=='offru'&&!base.fz, bN=bOK?canon([base.food.n].concat(base.food.s||[]).join(' ')):'';
+  for(const m of ms){ if(bOK&&(m.w||brandRx().find(x=>x[0]===m)[1].test(bN)))continue; // «протеиновый батончик», «Био-Скир (Экспонента)» — уже есть в общей базе, не трогаем
+    const ci=chainIndex(m.s); if(!ci)continue; if(!ci.btk){ ci.btk=ci.C.items.map(it=>{ const c=canon(it.n); const w=tokens(c); return {c,w:new Set(w),t:w.map(stem),pop:it.v[0].pop||1} }); const fq={}; ci.btk.forEach(b=>{ fq[b.t[0]]=(fq[b.t[0]]||0)+1 }); ci.btk.forEach(b=>{ b.ty=fq[b.t[0]]/ci.btk.length }) } // pop — этикетка в нескольких магазинах; ty — доля основного вида товара у бренда
+    const ct=canon(text), q=tokens(ct).filter(t=>!STOP.has(t)&&!FILLER.has(t)&&!(t in ONES)&&!/\d/.test(t)&&!BUNIT.test(t)), qs=q.map(stem), al=new Set(), [, ,reg]=brandRx().find(x=>x[0]===m);
+    (ct.match(reg)||[]).forEach(a=>tokens(a).forEach(w=>al.add(stem(w)))); const req=qs.filter(w=>!al.has(w)), need=req.length?req:qs; if(!need.length)continue;
+    const res=[]; ci.btk.forEach((b,i)=>{ if(!need.every(w=>b.t.some(x=>sim(w,x)>=.9)))return; let sc=20+need.length*2-b.t.length*.4+Math.min(b.pop,6)*.6+b.ty*4; qs.forEach(w=>{ if(al.has(w)&&b.t.some(x=>sim(w,x)>=.9))sc+=3 });
+      if(need[0]&&b.t[0]&&same(b.t[0],need[0]))sc+=2; (BMODW||(BMODW=MODW.filter(rx=>!/шоколад|ванил|карамел|клубни|банан/.test(rx.source)))).forEach(rx=>{ if(rx.test(' '+b.c+' ')&&!rx.test(' '+ct+' '))sc-=8 }); q.forEach(w=>{ if(b.w.has(w))sc+=1.5 }); res.push({i,sc}) });
+    if(!res.length)continue; res.sort((a,b)=>b.sc-a.sc); if(!best||res[0].sc>best.res[0].sc)best={m,ci,res} }
+  if(!best)return null; const it=i=>best.ci.C.items[i];
+  return {food:chainFood(best.ci.C,it(best.res[0].i),{},[]),alts:best.res.slice(1,4).map(a=>chainFood(best.ci.C,it(a.i),{},[])),brand:best.m.n} }
+// для ИИ-разбора: та же позиция, но из товаров бренда (если бренд назван и товар нашёлся)
+function brandFood(index,names){ for(const nm of names){ if(!nm)continue; const base=search(index,canon(nm),1)[0]||null; const bm=brandMatch(nm,base); if(bm)return bm } return null }
 const CHAIN_META=()=>(G.CHAIN_IDX||[]).map(m=>[m.s,m.n,m.sh,m.c,m.k]);
 let CUR_CHAIN=null; const CIDX={};
 function chainIndex(slug){ if(CIDX[slug])return CIDX[slug]; const C=(G.CHAINS||[]).find(c=>c.slug===slug); if(!C)return null;
@@ -169,7 +202,7 @@ function chainFood(C,it,ch,index){ let vs=it.v, v=vs[0];
     if(v.bad&&g){ k=g.k;p=g.p;f=g.f;c=g.c; cnote='данные сети ошибочны, взято типичное' }
     else { const e=g?[4*g.p,9*g.f,4*g.c]:[60,105,135], s=e[0]+e[1]+e[2]||1; p=Math.round(k*e[0]/s/4*10)/10; f=Math.round(k*e[1]/s/9*10)/10; c=Math.round(k*e[2]/s/4*10)/10; cnote=v.bad?'данные сети противоречивы — Б/Ж/У оценены':C.store?'в источнике только ккал — Б/Ж/У оценены':'Б/Ж/У оценены (сеть публикует только ккал)' } }
   const pz=v.d&&(/пицц/i.test(it.cat+' '+it.n)||(/pizza/.test(C.slug)&&v.d>=20&&!/напит|соус|десерт|закуск/i.test(it.cat)));
-  const food={n:it.n+(v.d?' '+v.d+' см':'')+(v.t?', тонкое':'')+' ('+C.short+')',k,p,f,c,cat:'chain',src:'chain',url:it.u,chain:C.short,cnote,po:C.store&&v.g>300?300:v.g||250}; if(v.ml)food.ml=1;
+  const food={n:it.n+(v.d?' '+v.d+' см':'')+(v.t?', тонкое':'')+(C.brand?'':' ('+C.short+')'),k,p,f,c,cat:'chain',src:'chain',url:it.u,chain:C.short,cnote,po:C.store&&v.g>300?300:v.g||250}; if(v.ml)food.ml=1;
   if(!pz&&!v.d&&v.g>=250&&!v.ml&&/пицц/i.test(it.n+' '+it.cat)&&!/напит|соус|десерт/i.test(it.cat)){ const d=Math.max(20,Math.min(40,Math.round(30*Math.sqrt(v.g/520)))); food.pizza=true; food.pz={[d]:v.g}; food.pzd=d; return food }
   if(pz){ food.pizza=true; food.pz={[v.d]:v.g||Math.round(520*(v.d/30)**2)}; food.pzd=v.d; if(v.sl)food.pzsl=v.sl } else if(v.g&&!v.ml) food.pc=v.g;
   return food }
@@ -184,6 +217,7 @@ function suggest(index,text,n){ const tg=w=>{w='  '+w+' ';const s=new Set();for(
   return out.sort((a,b)=>b[0]-a[0]).slice(0,n||3).map(x=>x[1]) }
 function insane(f){ const C=G.COOK||(typeof require!=='undefined'?(()=>{try{return require('./cook.js')}catch(e){return null}})():null); const b=C&&f&&C.sane(f,f.cat,f.n); if(b&&typeof console!=='undefined')console.warn('[kbju] неправдоподобные БЖУ, пропускаю:',f.n,b); return b }
 function resolve(index,ch,raw,meal){ let alts=search(index,ch.text,6).filter(a=>!insane(a.food)); let cm=CUR_CHAIN?chainMatch(CUR_CHAIN,ch,index):null, gen0=alts[0]&&alts[0].food;
+  if(!CUR_CHAIN&&ch.text&&(G.BRAND_IDX||[]).length){ const bm=brandMatch(raw&&brandsIn(raw).length?raw:ch.text,alts[0]||null); if(bm)cm=bm } // v1.22.3: назван бренд — его товар важнее общего
   if(CUR_CHAIN&&!cm&&gen0)for(const nm0 of [gen0.n].concat(gen0.s||[]).slice(0,4)){ cm=chainMatch(CUR_CHAIN,Object.assign({},ch,{text:nm0}),index); if(cm)break }
   const chMiss=CUR_CHAIN&&!cm; if(cm)alts=[{food:cm.food,score:999,full:true,all:true,fz:0}].concat(cm.alts.map(f=>({food:f,score:1,fz:0}))); const best=alts[0]||null; const food=best&&best.food;
   let g=grams(food,ch.num,ch.unit,ch.size,ch.tsp,ch.after), note='';
@@ -296,6 +330,6 @@ function parse(text,opt){ opt=opt||{}; const index=opt.index||makeIndex(opt.food
       res.push(r) } }
   res.forEach(r=>{ if(r.food&&r.num==null&&!r.unit&&!r.note)r.note='вес не назван — порция '+Math.round(r.g)+' г' });
   return res }
-const P={isSoft,chainIn,chainNeed,chainNeeds,chainAdd,chainLoaded,chainDetect,get CHAIN_META(){return CHAIN_META()},parse,search,makeIndex,tokens,stem,norm,grams,nutr,defaultMeal,readNum};
+const P={canon,brandsIn,brandMatch,brandFood,isSoft,chainIn,chainNeed,chainNeeds,chainAdd,chainLoaded,chainDetect,get CHAIN_META(){return CHAIN_META()},parse,search,makeIndex,tokens,stem,norm,grams,nutr,defaultMeal,readNum};
 if(typeof module!=='undefined'&&module.exports)module.exports=P; else G.KP=P;
 })(typeof self!=='undefined'?self:this);

@@ -19,7 +19,7 @@ async def main():
       pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='warning' and '[kbju]' in m.text and LOGS.append(m.text))
       await pg.clock.set_fixed_time(datetime.datetime(2026,12,1,13,0,tzinfo=TZ)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
       S=lambda: pg.evaluate("window.__kbju.S")
-      if sc=='light': chk('v1.22.2' in await pg.inner_text('#ver'),'версия 1.22.2')
+      if sc=='light': chk('v1.22.3' in await pg.inner_text('#ver'),'версия 1.22.3')
       # пустая вкладка
       await pg.click('[data-tab=recipes]'); await pg.wait_for_selector('.rempty'); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-1-recipes-empty.png')
       async def from_photo(files,hint=None,by_name=False,auto=False):
@@ -85,7 +85,7 @@ async def main():
       await pg.evaluate("(()=>{const m=document.querySelector('.meal.m1, .mealc');if(m)scrollTo(0,m.getBoundingClientRect().top+scrollY-120)})()"); await pg.wait_for_timeout(400); await pg.screenshot(path=f'{OUT}{sc}-7-diary-with-recipes.png')
       # «Съесть» из карточки рецепта, перезагрузка — данные на месте
       await pg.click('[data-tab=recipes]'); await pg.click('.rcard'); await pg.wait_for_selector('[data-userec]'); await pg.click('[data-userec]'); await pg.wait_for_selector('#vres .pi .porc'); chk(True,f'{sc}: «🍽 Съесть» из рецепта → окно с порцией'); await pg.click('#sheet [data-close]')
-      # v1.22.2: просмотр сохранённого рецепта (салат) → три кнопки; правка → «Сохранить» только после изменений; удаление с подтверждением
+      # v1.22.3: просмотр сохранённого рецепта (салат) → три кнопки; правка → «Сохранить» только после изменений; удаление с подтверждением
       O2=os.environ.get('KBJU_SHOTS2','/workspace/kbju-fix/v1222/'); os.makedirs(O2,exist_ok=True)
       await pg.click('[data-tab=recipes]'); await pg.wait_for_timeout(300); await pg.click('.rcard:has-text("Цезарь")'); await pg.wait_for_selector('.rvb'); await pg.wait_for_timeout(500)
       btns=await pg.eval_on_selector_all('#sbody .btn','e=>e.map(b=>b.textContent.trim())'); chk(btns==['🍽 Съесть','✏️ Изменить','🗑 Удалить'],f'{sc}: открыл сохранённый салат — кнопки {btns}')

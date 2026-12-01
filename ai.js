@@ -26,7 +26,10 @@ AIP.food=function(x){ return {n:cap(String(x.name).trim()),k:+x.kcal100,p:+x.p10
 // локальный продукт той же природы и близкой калорийности
 AIP.local=function(KP,index,x){ const al=KP.search(index,x.name,6)||[]; const k=+x.kcal100, ok=f=>f&&f.src!=='offru'&&Math.abs(f.k-k)<=Math.max(20,k*.3);
   const b=al.find(a=>(a.full||a.all)&&!a.fz&&ok(a.food)); return {food:b?b.food:null,alts:al.map(a=>a.food)} };
-AIP.toItems=function(KP,index,list,meal){ return list.map(x=>{ const m=AIP.local(KP,index,x), ai=AIP.food(x), food=m.food||ai, g=Math.max(1,Math.round(+x.amount));
+AIP.toItems=function(KP,index,list,meal){ return list.map(x=>{ const m=AIP.local(KP,index,x), ai=AIP.food(x);
+  // v1.22.3: назван бренд (Hyper, Ehrmann, Чудо, Danone, «Победа вкуса»…) — товар с этикетки важнее оценки ИИ и общей базы
+  const bm=KP.brandFood?KP.brandFood(index,[x.name,x.said]):null; if(bm){ m.food=bm.food; m.alts=bm.alts.concat(m.alts) }
+  const food=m.food||ai; let g=Math.max(1,Math.round(+x.amount)); if(bm&&bm.food.pc&&x.unit!=='ml'){ if(x.pcs>0)g=Math.round(x.pcs*bm.food.pc); else if(x.default_portion)g=bm.food.pc }
   const lo=t=>String(t||'').toLowerCase().replace(/ё/g,'е'), said=lo(x.said); const fix=String(x.fixed||'').split(/\s*[,;]\s*/).filter(s=>/→/.test(s)&&s.length<60&&said.includes(lo(s.split('→')[0]).trim()));
   let note=''; if(x.pcs>0)note=(Math.round(x.pcs*10)/10)+' шт ≈ '+g+' '+(x.unit==='ml'?'мл':'г'); else if(x.default_portion)note='количество не названо — порция '+g+' '+(x.unit==='ml'?'мл':'г');
   const cands=[food].concat(m.food?[ai]:[]).concat(m.alts.filter(f=>f!==food)).slice(0,3);
