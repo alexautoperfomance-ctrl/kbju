@@ -15,7 +15,7 @@ class FakeSR{constructor(){window.__sr.created++}
  _end(){ if(!this._alive)return; this._alive=false; clearTimeout(this._t); setTimeout(()=>this.onend&&this.onend(),10) }
  stop(){ this._end() } abort(){ this._end() }}
 window.webkitSpeechRecognition=FakeSR; window.SpeechRecognition=FakeSR;'''
-PHR=['гречка вареная 270 грамм','Гречка вареная 270 г.','порция гречки 277 грамм, банка кока-колы добрый 0.33',
+PHR=['Гречка варена 277гр\nКола добрый 0.33 банка\nКапучино 400мл в Блэк Вуд','Гречка варена 277гр Кола добрый 0.33 банка Капучино 400мл в Блэк Вуд','Кола добрый 0,33 банка, капучино 300 мл','кола 0,5 бутылка','Капучино в Блэк Вуд 400 мл','гречка вареная 270 грамм','Гречка вареная 270 г.','порция гречки 277 грамм, банка кока-колы добрый 0.33',
  'Порция гречки 277 г, банка Кока-Колы «Добрый» 0,33.','порция гречки 277 грамм банка кока колы добрый 0,33',
  'гречка двести семьдесят семь грамм и добрый кола триста тридцать мл','гречка 277 грамм кока кола добрый ноль тридцать три',
  'пол-литра доброго колы','2 яйца','3 ломтика хлеба и 2 ложки сметаны','свиная шея жареная 250 грамм','куриная грудка запеченная 180 г плюс огурец',
@@ -39,13 +39,16 @@ async def main():
     await c.add_init_script(FAKE); await c.add_init_script('if(!localStorage.getItem("kbju.v1"))localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')')
     pg=await c.new_page(); pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
     await pg.clock.set_fixed_time(at(13,0)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    chk('v1.19.0' in await pg.inner_text('#ver'),'версия 1.19.0')
+    chk('v1.19.1' in await pg.inner_text('#ver'),'версия 1.19.1')
     for t in PHR:
       r=await parse(pg,t); res['phrases'].append([t,r]); print(t,'=>',[(x['n'],x['g'],x['u'],x['k'],x['meal'],x['warn']) for x in r])
+      if t.startswith('Гречка варена 277гр\n'): await pg.screenshot(path=OUT+'9-v1191-three-lines.png')
+      if t.startswith('Гречка варена 277гр Кола'): await pg.screenshot(path=OUT+'10-v1191-one-line.png')
       if t.startswith('порция гречки 277 грамм, банка'): await pg.screenshot(path=OUT+'1-two-items.png')
       if t.startswith('гречка 277 грамм кока'): await pg.screenshot(path=OUT+'2-dictation-no-commas.png')
       await close(pg)
     P=dict((t,r) for t,r in res['phrases'])
+    for t in PHR[:2]: chk([(x['n'],x['g'],x['u'],x['k']) for x in P[t]]==[('гречка','277','г','305 ккал'),('Добрый Кола','330','мл','139 ккал'),('капучино','400','мл','180 ккал')],'его ввод '+('3 строки' if '\n' in t else '1 строка')+': '+str([(x['n'],x['g'],x['k']) for x in P[t]]))
     r=P['порция гречки 277 грамм, банка кока-колы добрый 0.33']; chk(len(r)==2 and r[0]['g']=='277' and r[1]['n']=='Добрый Кола' and r[1]['g']=='330' and r[1]['u']=='мл' and r[1]['k']=='139 ккал','гречка 277 г + Добрый Кола 330 мл 139 ккал')
     chk(all(x['add'] and x['del'] for t,rr in res['phrases'] for x in rr if x['n'] and '❓' not in x['n']),'у каждой строки «Добавить» и ✕')
     chk(all(x['meal']=='обед' for x in P['гречка вареная 270 грамм']),'13:00 → обед')
