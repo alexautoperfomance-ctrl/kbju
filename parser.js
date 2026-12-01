@@ -9,7 +9,8 @@ const ONES={ноль:0,один:1,одна:1,одно:1,одну:1,одного:
  пара:2,пару:2,парочку:2,парочка:2,пары:2,четверть:.25,треть:.33,несколько:2,пяток:5,десяток:10,дюжина:12};
 const MEALS=[[/^(завтрак\S*|позавтракал\S*|утр(ом|о))$/,'завтрак'],[/^(обед\S*|пообедал\S*|ланч\S*|днем)$/,'обед'],[/^(ужин\S*|поужинал\S*|вечер(ом)?)$/,'ужин'],[/^(перекус\S*|перекусил\S*|полдник\S*|второй\s?завтрак)$/,'перекус']];
 // единицы: [регэксп, тип, граммы]
-const UNITS=[[/^(г|гр|грамм\S*|граммов)$/,'g',1],[/^(кг|кило|килограмм\S*)$/,'g',1000],[/^(мл|миллилитр\S*)$/,'g',1],[/^(л|литр\S*|литра)$/,'g',1000],
+const UTYPO=/^(гп|грм|грам|грамов|гм|гра|грма|грмм|мд|мили|милли|млл|милилитр\S*)$/;
+const UNITS=[[/^(г|гр|грамм\S*|граммов|гп|грм|грам|грамов|гм|гра|грма|грмм)$/,'g',1],[/^(кг|кило|килограмм\S*)$/,'g',1000],[/^(мл|миллилитр\S*|мд|мили|милли|млл|милилитр\S*)$/,'g',1],[/^(л|литр\S*|литра)$/,'g',1000],
  [/^(шт|штук\S*|штуч\S*)$/,'pc'],[/^стакан\S*$/,'g',250],[/^(кружк\S*|кружек|кружечк\S*)$/,'g',300],[/^(чашк\S*|чашек|чашечк\S*)$/,'g',200],
  [/^(ложк\S*|ложек|ложечк\S*|ложечек)$/,'spoon'],[/^порци\S*$/,'po'],[/^(тарелк\S*|тарелок|тарелочк\S*|миск\S*|мисок)$/,'g',300],
  [/^(кус|кусок|куска|куски|кусков|кусочек|кусочка|кусочков|кусочки)$/,'pcs'],[/^(ломтик\S*|ломт\S*|слайс\S*)$/,'slice'],
@@ -18,7 +19,7 @@ const UNITS=[[/^(г|гр|грамм\S*|граммов)$/,'g',1],[/^(кг|кил�
  [/^(бокал\S*|фужер\S*)$/,'g',150],[/^(рюмк\S*|рюмок|стопк\S*|стопок)$/,'g',50],[/^шот\S*$/,'g',40],[/^(ковш\S*)$/,'g',250],[/^(батон|батона|батоны|батонов|батоном)$/,'g',400],[/^(буханк\S*)$/,'g',600]];
 const SIZE={большой:1.4,большая:1.4,большое:1.4,большую:1.4,большие:1.4,больших:1.4,огромный:1.7,огромная:1.7,огромную:1.7,маленький:.7,маленькая:.7,маленькое:.7,маленькую:.7,маленьких:.7,небольшой:.75,небольшая:.75,небольшую:.75,средний:1,средняя:1,среднюю:1,полный:1,полную:1};
 const FILLER=new Set('я мы съел съела съели поел поела поели скушал скушала покушал покушала ел ела пил пила выпил выпила выпили сегодня был была были было потом затем еще также а ну вот так типа примерно около где-то где то еще и ещё плюс кроме того сначала после это у меня мне взял взяла заказал заказала купил купила купили брал брала приготовил приготовила сделал сделала перекусил'.split(' '));
-const MEAS=/^(г|гр|грам|грамм\S*|граммов|кг|кило|килограмм\S*|мл|миллилитр\S*|л|литр\S*)$/;
+const MEAS=/^(гп|грм|грамов|гм|гра|грма|грмм|мд|мили|милли|млл|милилитр\S*|г|гр|грам|грамм\S*|граммов|кг|кило|килограмм\S*|мл|миллилитр\S*|л|литр\S*)$/;
 const STOP=new Set('и с со в во на по из для к ко от до за под при о об а же'.split(' '));
 const SPOON_TSP=/^(чайн\S*|ч)$/, SPOON_TBSP=/^(столов\S*|ст)$/;
 const IRR={мой:'мой',моя:'мой',мое:'мой',мои:'мой',моего:'мой',моей:'мой',мою:'мой',моих:'мой',моим:'мой',моему:'мой',яиц:'яйц',яичк:'яйц',яичка:'яйц',яички:'яйц',чая:'чай',чаю:'чай',чаем:'чай',чаек:'чай',чайку:'чай',чайка:'чай',щей:'щи',щами:'щи',огурчик:'огурц',огурчика:'огурц',огурчики:'огурц',огурец:'огурц',
@@ -36,7 +37,7 @@ function norm(s){ return (' '+String(s).toLowerCase().replace(/ё/g,'е')+' ')
   .replace(/(\d\s*(?:г|гр|грам|кг|мл|л|шт|ст|ч))\.(?=[\s,;]|$)/g,'$1 ').replace(/([а-яa-z]{3,})\.(?=\s|$)/g,'$1 , ')
   .replace(/(^|\s)пол-(?=[а-я])/g,'$1пол ').replace(/(^|\s)пол\s*-\s*литр/g,'$1пол литр').replace(/(^|\s)кока-кол/g,'$1кока кол').replace(/(^|\s)(добр\S*)-кол/g,'$1$2 кол')
   .replace(/(?:диаметр\S*\s+|круг\S*\s+)?(\d{2})\s*(?:см|сантиметр\S*)(?=[\s.,;]|$)/g,' диам$1 ').replace(/(?:на\s+)?тонк\S*\s+тест\S*/g,' тонкоетесто ').replace(/(?:на\s+)?(?:традиционн\S*|пышн\S*|толст\S*)\s+тест\S*/g,' ').replace(/(\s)круг(?=\s)/g,'$1').replace(/макаронс\S*/g,'макаруны').replace(/(^|\s)(4|четыр\S*)\s+сыр\S*/g,(m,a,o,i,str)=>!/^\d/.test(o)||/пицц|додо|денс|доминос|dodo|domino/.test(str)?a+'четыресыра':m).replace(/(трайфл\S*|трифл\S*)\s+в\s+стаканчик\S*/g,'$1').replace(/(^|\s)0\s*,\s+(\d)/g,'$10.$2').replace(/(\d)[,.](\d)/g,'$1.$2').replace(/(\d)\s*(процент\S*|%)/g,'$1% ')
-  .replace(/(\d)(г|гр|кг|мл|л|шт)(?=[\s.,;]|$)/g,'$1 $2')
+  .replace(/(\d)(г|гр|кг|мл|л|шт)(?=[\s.,;]|$)/g,'$1 $2').replace(/(\d)(гп|грм|грам|грамм|граммов|грамов|гм|кр|мд|мили|милли|млл)(?=[\s.,;]|$)/g,'$1 $2')
   .replace(/(\s)пол(?=(бутылк|упаковк|стакан|тарелк|порци|литр|кило|банк|ложк|кружк|чашк|пачк|плитк|батон|буханк|кусочк|кусок|куска|банан|яблок|апельсин|авокадо|огурц|помидор|грейпфрут|лимон|пицц|лепешк|лаваш|булк|багет|шаурм|шаверм|пачк))/g,'$1пол ')
   .replace(/[«»"!?()]/g,' ').replace(/ - /g,' ').replace(/\s+/g,' ') }
 function tokens(s){ return (norm(s).match(/[a-zа-я0-9.%-]+/g)||[]).map(t=>t.replace(/^-+|-+$/g,'')).filter(Boolean) }
@@ -46,7 +47,7 @@ function readNum(ts,i){ let v=numVal(ts[i]); if(v===null||/%$/.test(ts[i]))retur
   if(v===0&&(ts[i]==='ноль'||ts[i]==='0')){ let k=i+1; if(/^целы/.test(ts[k]||''))k++; const r=ts[k]!=null&&!/^0/.test(ts[k])?readNum(ts,k):null; // «ноль тридцать три» = 0,33; «ноль пять» = 0,5
     if(r&&r.v>=1&&r.v<100&&Number.isInteger(r.v)){ let jj=r.j; const w=ts[jj]||''; if(/^(десят|сот|тысячн)/.test(w))jj++; return {v:/^сот/.test(w)||r.v>=10?r.v/100:r.v/10,j:jj} } }
   if(v>=1&&v<1000&&Number.isInteger(v)) while(j<ts.length){const n=numVal(ts[j]); if(n!==null&&n<v&&!/%/.test(ts[j])&&!(v<20)){v+=n;j++}else break}
-  if(ts[j]==='тысяч'||ts[j]==='тысячи'){v*=1000;j++}
+  if(ts[j]==='тысяч'||ts[j]==='тысячи'){v*=1000;j++} else if(/^сот(ня|ни|ню|ен)$/.test(ts[j]||'')){v*=100;j++}
   if(ts[j]==='с'&&/^половин/.test(ts[j+1]||'')){v+=.5;j+=2}
   return {v,j} }
 function unitOf(t){ for(const u of UNITS) if(u[0].test(t)) return u; return null }
@@ -58,9 +59,9 @@ function lev(a,b,max){ if(Math.abs(a.length-b.length)>max)return max+1; let p=[]
   for(let i=1;i<=a.length;i++){ const c=[i]; let mn=i; for(let j=1;j<=b.length;j++){ c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); if(c[j]<mn)mn=c[j] }
     if(mn>max)return max+1; p=c } return p[b.length] }
 // похожесть основ: 1 — точно/префикс, 0.6–0.8 — опечатка (редакционное расстояние), 0 — нет
-function sim(a,b){ if(a===b)return 1; a=a.replace(/й/g,'и'); b=b.replace(/й/g,'и'); if(a===b)return .95; const m=Math.min(a.length,b.length); if(/\d/.test(a+b))return 0;
+function sim(a,b){ if(a===b)return 1; a=a.replace(/й/g,'и'); b=b.replace(/й/g,'и'); if(a===b)return .95; { const va=x=>x.replace(/о/g,'а').replace(/[еэ]/g,'и').replace(/я/g,'а').replace(/ю/g,'у'); if(a.length>=4&&va(a)===va(b))return .89 } /* безударные гласные: «малак»=«молок» */ const m=Math.min(a.length,b.length); if(/\d/.test(a+b))return 0;
   if(m>=4&&(a.startsWith(b)||b.startsWith(a)))return a.length-b.length>=2?.85:1; let k=0; while(k<m&&a[k]===b[k])k++; if(m>=4&&k>=4&&k>=m*.75)return .88;
-  if(a[0]!==b[0]||m<3)return 0; if(m<=4)return lev(a,b,1)<=1&&a.length===b.length?.65:0; const L=Math.max(a.length,b.length);
+  if(a[0]!==b[0]||m<3)return 0; if(m<=4)return lev(a,b,1)<=1&&(a.length===b.length||(m===4&&a.slice(0,3)===b.slice(0,3)))?.65:0; const L=Math.max(a.length,b.length);
   // обрезанные окончания: сравниваем и с началом длинного слова
   const d=Math.min(lev(a,b,2),a.length<b.length?lev(a,b.slice(0,a.length),1)+.5:9);
   if(d<=1&&L>=5)return .8-(d>=1?(d-1)*.4:0); if(d<=1.5&&m>=5)return .7; if(d<=2&&m>=7&&k>=2)return .6; return 0 }
@@ -104,7 +105,7 @@ function splitItems(ts){ const out=[]; let cur=[];
 const WHOLE=/^(кожур|кожиц|шкурк|скорлуп|целиком|целый|целая|целое|целые|целую|целой|неочищ|нечищ)/;
 function parseChunk(index,ts){ // одна позиция: количество + продукт
   ts=ts.filter(t=>!FILLER.has(t)); let whole=false; ts=ts.filter((t,i)=>{ if(WHOLE.test(t)){whole=true;return false} if(/^(с|со|в)$/.test(t)&&WHOLE.test(ts[i+1]||''))return false; return true }); let num=null,unit=null,size=1,tsp=false,food=[];
-  let diam=null,thin=false,numAt=-1,unitAt=-1,mult=null,meas=false,nomv=false;
+  let diam=null,thin=false,numAt=-1,unitAt=-1,mult=null,meas=false,nomv=false; const fix=[];
   for(let i=0;i<ts.length;i++){ const t=ts[i];
     { const dm=/^диам(\d+)$/.exec(t); if(dm){diam=+dm[1];continue} if(t==='тонкоетесто'){thin=true;continue} }
     if(SIZE[t]){size*=SIZE[t];continue}
@@ -113,13 +114,14 @@ function parseChunk(index,ts){ // одна позиция: количество 
     if(num===null&&!/%$/.test(t)&&!/^(из|от)$/.test(ts[i-1]||'')){ const r=readNum(ts,i); if(r&&!/%$/.test(ts[r.j]||'')){ num=r.v; numAt=i; i=r.j-1; continue } }
     // второе число после тары: «2 порции по 150 г», «2 банки по 0,33»
     if(num!==null&&mult===null&&unit&&!meas&&unitAt>numAt&&!/%$/.test(t)){ const r=readNum(ts,i); if(r&&!/%$/.test(ts[r.j]||'')&&(MEAS.test(ts[r.j]||'')||(r.v%1!==0&&r.v<=2.5)||r.v>=20)){ mult=num; num=r.v; numAt=i; i=r.j-1; continue } }
-    let u=unitOf(t); if(u&&unit){ u=(MEAS.test(t)&&!meas)?u:null } // «порция гречки 277 грамм» — граммы важнее порции
+    let u=unitOf(t); if(!u&&t==='кр'&&num!==null&&numAt===i-1)u=UNITS[0]; if(u&&(UTYPO.test(t)||t==='кр'))fix.push(t+'→'+(u[2]===1&&/^(мд|мил|млл)/.test(t)?'мл':'г'));
+    if(u&&unit){ u=(MEAS.test(t)&&!meas)?u:null } // «порция гречки 277 грамм» — граммы важнее порции
     if(u){ if(!(u[1]==='g'&&u[2]===1000&&t==='л'&&num===null&&food.length)) {unit=u; unitAt=i; if(MEAS.test(t))meas=true; if(numAt>=0&&i-numAt<=3&&num%1!==0&&num<=2.5&&NOMC.test(t))nomv=true; if(/^чайн/.test(ts[i-1]||''))tsp=true; continue} }
     food.push(t) }
   if(num==null&&unit&&unit[1]==='g'&&/^(грамм|гр|г)/.test('')){}
   if(mult!=null&&num!=null)num=Math.round(num*mult*1000)/1000;
   const after=num!=null&&unitAt>=0&&(numAt>unitAt||nomv)&&!meas; // «0,33 банка» (им. п.) = 330 мл; «0,5 банки» = полбанки // число после тары: «банка 0,33», «порция 277»
-  const text=food.join(' ').trim(); return {num,unit,size,tsp,text,whole,diam,thin,after} }
+  const text=food.join(' ').trim(); return {num,unit,size,tsp,text,whole,diam,thin,after,fix} }
 function edibleWord(f){ return f&&f.cat==='nut'?'ядра':f&&/яйц/.test(f.n)?'без скорлупы':f&&/fish|meat/.test(f.cat||'')?'без костей':'мякоти' }
 // ---------- сети (меню с официальных сайтов; индекс cdata/idx.js, данные cdata/*.json грузятся лениво) ----------
 const PRE='(^|\\s)(?:(?:из|в|во|от)\\s+)?';
@@ -208,6 +210,7 @@ function resolve(index,ch,raw,meal){ let alts=search(index,ch.text,6).filter(a=>
   if(food&&food.cnote)r.note=food.cnote+(r.note?' · '+r.note:'');
   if(cm){ r.unsure=false; r.cands=[food].concat(cm.alts).slice(0,3) }
   if(food)Object.assign(r,nutr(food,g));
+  r.fix=(ch.fix||[]).slice(); if(food&&best&&!cm&&best.fz>0&&ch.text&&ch.text.split(' ').length<=4){ const said=ch.text.toLowerCase(), nm=food.n.toLowerCase(); if(!nm.includes(said)&&!(food.s||[]).some(x=>x.toLowerCase()===said))r.fix.push('«'+ch.text+'»→'+food.n) }
   if(food&&r.k>3000){ r.warn='⚠️ '+r.k+' ккал в одной позиции — проверь количество'; r.unsure=true }
   else if(food&&food.k>60&&isSoft(food)){ r.warn='⚠️ '+food.k+' ккал на 100 мл — для такого напитка многовато, проверь'; }
   return r }
@@ -238,8 +241,11 @@ function drinks(t){ t=t.replace(/(^|\s)чай\s+латте(?=\s)/g,'$1латте
   return t.replace(new RegExp('(^|\\s)'+DRINK+'((?:\\s+(?:и\\s+)?'+FLAV+')+)(?=\\s)','g'),(m,a,d,f)=>{ if(/^матча/.test(d))return a+'матча латте'; const x=d.replace(/^(мокко|мокачино)$/,'латте').replace(/^эспрессо$/,'кофе'); return a+x+' с сиропом' }) }
 function chunkHasQty(ts){ return ts.some((t,i)=>readNum(ts,i)||unitOf(t)) }
 // v1.19.1: перенос строки — жёсткая граница позиции; «… в Блэк Вуд» (место с заглавной, не известная сеть) — не продукт
+const MODCUT=/^(филе|фил|грудк\S*|грудинк\S*|бедр\S*|бедрышк\S*|окорочк\S*|голен\S*|крыл\S*|вырезк\S*|шея|шеи|шейк\S*|корейк\S*|лопатк\S*|ребр\S*|кож\S*|кост\S*|мякот\S*|гриле?|гриль|пару|пар|без|целиком|кусок|кусочк\S*|ломтик\S*|постн\S*|нежирн\S*|домашн\S*|охлажд\S*)$/;
 const NOMC=/^(банка|баночка|бутылка|бутылочка|пачка|упаковка|пакет)$/;
-function prep(text){ text=String(text);
+const SCENE=/(^|[\s,])(?:на\s+работ[еу]|дома|в\s+офисе|в\s+дороге|на\s+улице|в\s+машине|перед\s+сном|после\s+тренировки|до\s+тренировки|на\s+ходу)(?=$|[\s,.;!?])/gi;
+const BRAND=/(^|[\s,])(?:простоквашино|домик\s+в\s+деревне|в[её]сел(?:ый|ого)\s+молочник\S*|савушкин\S*|экомилк|пармалат|parmalat|валио|valio|президент|president|агуша|ростагроэкспорт|би\s*-?\s*ла\s*-?\s*йт|bio\s*-?\s*max|биомакс)(?=$|[\s,.;!?])/gi;
+function prep(text){ text=String(text).replace(SCENE,'$1 ').replace(BRAND,'$1 ');
   text=text.replace(/(^|[\s,])(?:в|во|из|от|В|Во|Из|От)\s+([A-ZА-ЯЁ«"][^\s\d,.;:!?]*(?:\s+[A-ZА-ЯЁ«"][^\s\d,.;:!?]*){0,2})(?=\s*(?:[,.;!?\r\n]|\d|$))/gm,(m,a)=>chainIn(m)?m:a+' ');
   return text.replace(/\s*[\r\n]+\s*/g,' , ') }
 function parse(text,opt){ opt=opt||{}; const index=opt.index||makeIndex(opt.foods||[],opt.recipes||[]); if(!opt._one)text=prep(text);
@@ -255,25 +261,33 @@ function parse(text,opt){ opt=opt||{}; const index=opt.index||makeIndex(opt.food
   const res=[];
   for(const seg of segs){ let chunks=splitItems(seg.ts);
     // склеить «кофе с молоком и сахаром», если целиком есть в базе
-    for(let i=0;i<chunks.length-1;i++){ if(chunkHasQty(chunks[i+1].filter(t=>!FILLER.has(t)))||chunks[i].findIndex((t,k)=>readNum(chunks[i],k)||unitOf(t))>0)continue; const j=chunks[i].concat(['и'],chunks[i+1]); const c=parseChunk(index,j);
-      const b=search(index,c.text,1)[0]; if(b&&b.full){chunks.splice(i,2,j);i--} }
+    for(let i=0;i<chunks.length-1;i++){ const nx=chunks[i+1].filter(t=>!FILLER.has(t)), q0=nx.findIndex((t,k)=>readNum(nx,k)||unitOf(t)); const trailQ=q0>0&&!chunkHasQty(chunks[i]); // «салат из огурцов и помидоров 150 г»
+      if((chunkHasQty(nx)&&!trailQ)||chunks[i].findIndex((t,k)=>readNum(chunks[i],k)||unitOf(t))>0)continue; const j=chunks[i].concat(['и'],chunks[i+1]); const c=parseChunk(index,j);
+      const b=search(index,c.text,1)[0]; if(b&&b.full&&(!trailQ||[b.food.n].concat(b.food.s||[]).some(n=>/\sи\s/.test(n)))){chunks.splice(i,2,j);i--} }
     // разбить по числам: «два яйца три банана»
-    const ch2=[]; for(const c of chunks){ let cur=[],hasQ=false,hasF=false,hasN=false,soft=false,tail=false; for(let i=0;i<c.length;i++){ const r=/^(из|от)$/.test(c[i-1]||'')?null:readNum(c,i);
+    const ch2=[]; for(const c of chunks){ let cur=[],hasQ=false,hasF=false,hasN=false,soft=false,tail=false,glue=null; for(let i=0;i<c.length;i++){ const r=/^(из|от)$/.test(c[i-1]||'')?null:readNum(c,i);
         // после «гречка 270 г» новое название — новая позиция (диктовка без запятых)
-        if(tail&&!r&&!unitOf(c[i])&&!STOP.has(c[i])&&!FILLER.has(c[i])&&!SIZE[c[i]]&&!QUAL.test(c[i])&&!WHOLE.test(c[i])&&!/%$/.test(c[i])&&!STOP.has(cur[cur.length-1]||'')){ ch2.push(cur);cur=[];hasQ=false;hasF=false;hasN=false;soft=false;tail=false }
+        // v1.19.2: остаток после количества — уточнение той же позиции («115 г филе», «200 г отварная»), если это не самостоятельный продукт
+        // слова до следующего числа: все — уточнения → к этой позиции; есть своё количество → новая позиция; без количества — уточнения до первого настоящего продукта
+        if(tail===true&&glue===null&&!r&&!unitOf(c[i])){ let k=i; const L=[]; while(k<c.length&&!readNum(c,k)&&!unitOf(c[k])){ L.push(c[k]); k++ }
+          const isMod=w=>STOP.has(w)||FILLER.has(w)||QUAL.test(w)||MODCUT.test(w)||!!SIZE[w]||WHOLE.test(w);
+          if(L.every(isMod))glue=L.length; else if(k<c.length)glue=0;
+          else { glue=0; for(const w of L){ if(isMod(w)){glue++;continue} const b=search(index,w,1)[0]; if(b&&b.full&&b.score>=10.5)break; glue++ } } }
+        if(tail&&glue>0){ glue--; cur.push(c[i]); continue }
+        if(tail===true&&!r&&!unitOf(c[i])&&!STOP.has(c[i])&&!FILLER.has(c[i])&&!SIZE[c[i]]&&!QUAL.test(c[i])&&!WHOLE.test(c[i])&&!/%$/.test(c[i])&&!STOP.has(cur[cur.length-1]||'')){ ch2.push(cur);cur=[];hasQ=false;hasF=false;hasN=false;soft=false;tail=false;glue=null }
         // тара без числа + число с мерой/литрами после названия — та же позиция: «порция гречки 277 г», «банка колы 0,33»
         const keep=r&&hasF&&((!hasN&&(MEAS.test(c[r.j]||'')||((r.v%1!==0&&r.v<=2.5||r.v===1)&&NOMC.test(c[r.j]||''))||(!unitOf(c[r.j]||'')&&r.v>=20)||(soft&&r.v%1!==0&&r.v<=2.5)))||(hasN&&c[i-1]==='по')); // «гречка 277 г …» — граммы к гречке; «2 порции по 150 г»
         if(r&&!keep&&!/%$/.test(c[r.j]||'')&&hasF&&(hasQ||(r.j<c.length&&!unitOf(c[r.j]||'')?r.j<c.length:unitOf(c[r.j]||'')&&c.slice(r.j+1).some(x=>!WHOLE.test(x))))){ ch2.push(cur);cur=[];hasQ=false;hasF=false }
         if(r&&!/%$/.test(c[r.j]||'')){ for(let k=i;k<r.j;k++)cur.push(c[k]); i=r.j-1; hasQ=true; hasN=true; if(hasF&&!unitOf(c[r.j]||''))tail=true; else if(hasF)tail='u'; continue }
-        if(unitOf(c[i])){ if(hasF&&hasN&&!tail&&!MEAS.test(c[i])&&!unitOf(c[i-1]||'')&&!readNum(c,i-1)){ ch2.push(cur);cur=[];hasQ=false;hasF=false;hasN=false;soft=false;tail=false } cur.push(c[i]);hasQ=true; if(tail==='u')tail=true; else if(tail===true&&!MEAS.test(c[i])){ ch2.splice(ch2.length,0,cur.slice(0,-1)); cur=[c[i]]; hasF=false;hasN=false;tail=false;soft=true;continue } if(!hasN)soft=true; continue} if(!FILLER.has(c[i])&&!STOP.has(c[i])&&!SIZE[c[i]]&&!((SPOON_TSP.test(c[i])||SPOON_TBSP.test(c[i]))&&unitOf(c[i+1]||'')))hasF=true; cur.push(c[i]) } if(cur.length)ch2.push(cur) }
+        if(unitOf(c[i])){ if(hasF&&hasN&&!tail&&!MEAS.test(c[i])&&!unitOf(c[i-1]||'')&&!readNum(c,i-1)){ ch2.push(cur);cur=[];hasQ=false;hasF=false;hasN=false;soft=false;tail=false;glue=null } cur.push(c[i]);hasQ=true; if(tail==='u')tail=true; else if((tail===true||tail==='g')&&!MEAS.test(c[i])){ ch2.splice(ch2.length,0,cur.slice(0,-1)); cur=[c[i]]; hasF=false;hasN=false;tail=false;glue=null;soft=true;continue } if(!hasN)soft=true; continue} if(!FILLER.has(c[i])&&!STOP.has(c[i])&&!SIZE[c[i]]&&!((SPOON_TSP.test(c[i])||SPOON_TBSP.test(c[i]))&&unitOf(c[i+1]||'')))hasF=true; cur.push(c[i]) } if(cur.length)ch2.push(cur) }
     for(const c of ch2){ const raw=c.join(' ').replace(/диам(\d+)/g,'$1 см').replace(/тонкоетесто/g,'тонкое тесто').replace(/четыресыра/g,'четыре сыра'); const pc=parseChunk(index,c); if(!pc.text){ const L=res[res.length-1]; if(L&&L.food&&L.num==null&&!L.unit&&pc.num!=null){ const nr=resolve(index,Object.assign({},pc,{text:L.text}),L.raw+' '+raw,L.meal); if(nr.food){ if(L.cands&&L.unsure&&nr.food.n!==L.food.n){nr.food=L.food;Object.assign(nr,nutr(L.food,nr.g))} nr.note=''; res[res.length-1]=nr } } continue }
       let r=resolve(index,pc,raw,seg.meal);
       // «гречка с котлетой» → две позиции, если целиком не нашлось
       if(!r.full&&!(r.all&&r.food&&/\s(с|со)\s/.test(' '+r.food.n+' '))&&/\s(с|со)\s/.test(' '+pc.text+' ')){ const parts=(' '+pc.text+' ').split(/\s(?:с|со)\s/).map(s=>s.trim()).filter(Boolean);
         if(parts.length>1){ const rs=parts.map((p,k)=>resolve(index,k===0?Object.assign({},pc,{text:p}):{num:null,unit:null,size:1,text:p},k?p:raw,seg.meal));
-          if(rs.every(x=>x.food)){ rs.forEach(x=>res.push(x)); continue } } }
+          if(rs.every(x=>x.food&&(x.all||x.text.split(' ').length<2))){ rs.forEach(x=>res.push(x)); continue } } }
       const noW=!/(^|\s)(с|со|и|в|из|без|на|под)(\s|$)/.test(pc.text), rfull=r.full&&!(noW&&r.food&&/\s(с|со)\s/.test(r.food.n));
-      if((!r.food||(!rfull&&noW))&&pc.text.split(' ').length>=2){ const ws=pc.text.split(' '), sg=segment(index,ws);
+      if((!r.food||(!rfull&&noW)||(!r.all&&!r.full&&!/(^|\s)(из|в|во|на|под|без)(\s|$)/.test(pc.text)))&&pc.text.split(' ').length>=2){ const ws=pc.text.split(' '), sg=segment(index,ws);
         if(sg&&(sg.length>1||!r.food)){ const qi=c.findIndex((t,i)=>readNum(c,i)||unitOf(t)); let at=0;
           if(qi>0){ const pw=ws.lastIndexOf(c[qi-1]); if(pw>=0){ const k=sg.r.findIndex(x=>pw>=x[0]&&pw<x[1]||(x.q||[]).includes(pw)); if(k>=0)at=k } }
           const rs=sg.map((p,k)=>resolve(index,k===at?Object.assign({},pc,{text:p}):{num:null,unit:null,size:1,text:p},k===at?((qi>=0&&qi<c.indexOf(ws[0])?c.slice(qi,c.indexOf(ws[0])).join(' ')+' ':'')+p):p,seg.meal));
