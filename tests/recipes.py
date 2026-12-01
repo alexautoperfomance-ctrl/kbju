@@ -19,7 +19,7 @@ async def main():
       pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='warning' and '[kbju]' in m.text and LOGS.append(m.text))
       await pg.clock.set_fixed_time(datetime.datetime(2026,12,1,13,0,tzinfo=TZ)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
       S=lambda: pg.evaluate("window.__kbju.S")
-      if sc=='light': chk('v1.22.1' in await pg.inner_text('#ver'),'версия 1.22.1')
+      if sc=='light': chk('v1.22.2' in await pg.inner_text('#ver'),'версия 1.22.2')
       # пустая вкладка
       await pg.click('[data-tab=recipes]'); await pg.wait_for_selector('.rempty'); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-1-recipes-empty.png')
       async def from_photo(files,hint=None,by_name=False,auto=False):
@@ -34,11 +34,15 @@ async def main():
         return
       async def recognize(auto=False):
         if not auto: await pg.click('#rpgo')
-        await pg.wait_for_selector('#rn',timeout=90000); await pg.wait_for_timeout(400)
+        await pg.wait_for_selector('.rvb',timeout=90000); await pg.wait_for_timeout(300)
+        V=await pg.evaluate("({saved:!!document.querySelector('.rsaved'),btns:[...document.querySelectorAll('.rvb .btn')].map(b=>b.textContent.trim()),save:!!document.querySelector('[data-rsave]')})")
+        chk(V['saved'] and V['btns']==['🍽 Съесть','✏️ Изменить','🗑 Удалить'] and not V['save'],f'{sc}: после фото — просмотр: {V["btns"]}, «Сохранить» нет')
+        await pg.click('[data-redit]'); await pg.wait_for_selector('#rn')
+        chk(await pg.locator('#rsavebtn').is_hidden(),f'{sc}: правка без изменений — «Сохранить» скрыта'); await pg.wait_for_timeout(400)
         return await pg.evaluate("({name:document.querySelector('#rn').value,ings:[...document.querySelectorAll('#sbody .it.ri')].map(e=>e.innerText.replace(/\\n/g,' | ')),cat:(document.querySelector('.rsel .rch.on')||{}).textContent,img:!!document.querySelector('.rcovwrap img'),steps:document.querySelector('#rst').value.split('\\n').length,note:(document.querySelector('.rnote')||{textContent:''}).textContent})")
       # 1) страница кулинарной книги (плов)
       await from_photo(['t3_cookbook_plov.jpg'],auto=True); await pg.wait_for_selector('.rscan'); await pg.wait_for_timeout(700); await pg.screenshot(path=f'{OUT}{sc}-2-photo-progress.png')
-      r=await recognize(True); chk(await pg.locator('.rsaved').count()==1 and len((await S())['recipes'])==1,f'{sc}: одно фото → рецепт сохранён сам, без кнопок'); print(sc,'plov:',r)
+      r=await recognize(True); chk(len((await S())['recipes'])==1,f'{sc}: одно фото → рецепт сохранён сам, без кнопок'); print(sc,'plov:',r)
       chk('плов' in r['name'].lower() and len(r['ings'])>=7 and r['img'] and 'Вторые' in (r['cat'] or '') and r['steps']>=5,f'{sc}: книга → «{r["name"]}», {len(r["ings"])} ингр., категория {r["cat"]}, обложка из фото, {r["steps"]} шагов')
       await pg.screenshot(path=f'{OUT}{sc}-3-recipe-preview.png')
       await pg.evaluate("document.querySelector('#sheet .sbody, #sbody').scrollTop=99999"); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{OUT}{sc}-3b-recipe-preview-bottom.png')
@@ -48,7 +52,7 @@ async def main():
       zi=[i for i,t in enumerate(rows) if 'зира' in t.lower()]
       if zi: await pg.click(f'[data-rdel="{zi[0]}"]'); await pg.wait_for_timeout(200)
       await pg.fill('#rn','Плов с курицей'); await pg.evaluate("document.querySelector('#rst').value+='\\nПодавать с салатом из свежих овощей.'")
-      await pg.click('[data-rsave]'); await pg.wait_for_timeout(400)
+      chk(await pg.locator('#rsavebtn').is_visible(),f'{sc}: после правки появилась «Сохранить»'); await pg.click('[data-rsave]'); await pg.wait_for_selector('.rvb'); await pg.wait_for_timeout(300)
       st=await S(); pl=[x for x in st['recipes'] if x['name']=='Плов с курицей'][0]
       chk(pl.get('img','').startswith('data:image/jpeg') and pl['cat']=='main' and any('рис' in i['n'] and i['g']==320 for i in pl['ings']) and not any('зира' in i['n'] for i in pl['ings']) and pl['steps'][-1].startswith('Подавать') and '_ai' not in pl and '_new' not in pl and '_auto' not in pl and len(st['recipes'])==1,
           f'{sc}: {[(i["n"],i["g"]) for i in pl["ings"]]} cat={pl["cat"]} keys={sorted(pl)} сохранён: обложка {len(pl.get("img",""))//1024} КБ, рис 320 г, без зиры, шаги {len(pl["steps"])}, {pl["servings"]} порц.')
@@ -57,7 +61,7 @@ async def main():
         await from_photo(files,hint,byn,auto=not byn); r=await recognize(auto=not byn); print(sc,exp,':',r['name'],r['cat'],len(r['ings']),'img',r['img'],'|',r['note'][:80])
         chk(exp in r['name'].lower() and cat in (r['cat'] or '') and len(r['ings'])>=4 and (r['img']==(exp=='цезар')),f'{sc}: {files or "название"} → «{r["name"]}» [{r["cat"]}] {len(r["ings"])} ингр., обложка {r["img"]}')
         if exp=='борщ': await pg.screenshot(path=f'{OUT}{sc}-3c-handwritten-preview.png')
-        await pg.click('[data-rsave]'); await pg.wait_for_timeout(400)
+        await pg.click('#sheet [data-close]'); await pg.wait_for_timeout(400)
       await pg.wait_for_selector('.rgrid'); await pg.evaluate('scrollTo(0,0)'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{OUT}{sc}-4-recipes-grid.png')
       n=await pg.locator('.rcard').count(); await pg.click('.rhead ~ .rchips [data-rcat=salad]'); await pg.wait_for_timeout(300)
       names=await pg.eval_on_selector_all('.rcard .rcn','e=>e.map(x=>x.textContent)'); chk(n==5 and len(names)==2 and all(('Цезарь' in x or 'Оливье' in x) for x in names),f'{sc}: 5 рецептов, фильтр «Салаты» → {names}')
@@ -81,6 +85,24 @@ async def main():
       await pg.evaluate("(()=>{const m=document.querySelector('.meal.m1, .mealc');if(m)scrollTo(0,m.getBoundingClientRect().top+scrollY-120)})()"); await pg.wait_for_timeout(400); await pg.screenshot(path=f'{OUT}{sc}-7-diary-with-recipes.png')
       # «Съесть» из карточки рецепта, перезагрузка — данные на месте
       await pg.click('[data-tab=recipes]'); await pg.click('.rcard'); await pg.wait_for_selector('[data-userec]'); await pg.click('[data-userec]'); await pg.wait_for_selector('#vres .pi .porc'); chk(True,f'{sc}: «🍽 Съесть» из рецепта → окно с порцией'); await pg.click('#sheet [data-close]')
+      # v1.22.2: просмотр сохранённого рецепта (салат) → три кнопки; правка → «Сохранить» только после изменений; удаление с подтверждением
+      O2=os.environ.get('KBJU_SHOTS2','/workspace/kbju-fix/v1222/'); os.makedirs(O2,exist_ok=True)
+      await pg.click('[data-tab=recipes]'); await pg.wait_for_timeout(300); await pg.click('.rcard:has-text("Цезарь")'); await pg.wait_for_selector('.rvb'); await pg.wait_for_timeout(500)
+      btns=await pg.eval_on_selector_all('#sbody .btn','e=>e.map(b=>b.textContent.trim())'); chk(btns==['🍽 Съесть','✏️ Изменить','🗑 Удалить'],f'{sc}: открыл сохранённый салат — кнопки {btns}')
+      await pg.screenshot(path=f'{O2}{sc}-1-view.png'); await pg.evaluate("document.querySelector('#sbody').closest('.sheet').querySelector('#sbody').scrollTop=99999; document.querySelectorAll('.sheet *').forEach(e=>{if(e.scrollHeight>e.clientHeight+50)e.scrollTop=99999})"); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{O2}{sc}-1b-view-bottom.png')
+      await pg.click('[data-redit]'); await pg.wait_for_selector('#rn'); await pg.wait_for_timeout(400)
+      eb=await pg.evaluate("[...document.querySelectorAll('.rsrow .btn')].filter(b=>!b.hidden).map(b=>b.textContent.trim())"); chk(eb==['← Назад'] and await pg.locator('[data-rremove]').count()==0 and await pg.locator('[data-userec]').count()==0,f'{sc}: «Изменить» без правок — только {eb}')
+      await pg.screenshot(path=f'{O2}{sc}-2-edit.png'); await pg.fill('[data-rg="0"]','230'); await pg.wait_for_timeout(200)
+      eb=await pg.evaluate("[...document.querySelectorAll('.rsrow .btn')].filter(b=>!b.hidden).map(b=>b.textContent.trim())"); chk(eb==['Сохранить','Отмена'],f'{sc}: изменил граммы — {eb}')
+      await pg.evaluate("document.querySelector('.rsrow').scrollIntoView({block:'end'})"); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{O2}{sc}-3-edit-changed.png')
+      await pg.fill('[data-rg="0"]',str(await pg.evaluate("Math.round(window.__kbju.S.recipes.find(r=>/Цезарь/.test(r.name)).ings[0].g)"))); await pg.wait_for_timeout(200)
+      chk(await pg.locator('#rsavebtn').is_hidden(),f'{sc}: вернул как было — «Сохранить» снова скрыта')
+      await pg.fill('[data-rg="0"]','230'); await pg.click('[data-rsave]'); await pg.wait_for_selector('.rvb'); st=await S(); cz=[r for r in st['recipes'] if 'Цезарь' in r['name']][0]
+      chk(cz['ings'][0]['g']==230,f'{sc}: сохранил → снова просмотр, {cz["ings"][0]["n"]} 230 г')
+      pg.once('dialog',lambda d: asyncio.ensure_future(d.dismiss())); await pg.click('[data-rremove]'); await pg.wait_for_timeout(300); chk(len((await S())['recipes'])==5,f'{sc}: «Удалить» → «Отмена» — рецепт на месте')
+      pg.once('dialog',lambda d: asyncio.ensure_future(d.accept())); await pg.click('[data-rremove]'); await pg.wait_for_timeout(400); st=await S(); chk(len(st['recipes'])==4 and not any('Цезарь' in r['name'] for r in st['recipes']),f'{sc}: «Удалить» с подтверждением — удалён')
+      # вернуть салат для проверки перезагрузки
+      st['recipes'].append(cz); await pg.evaluate("r=>{window.__kbju.S.recipes.push(r); localStorage.setItem('kbju.v1',JSON.stringify(window.__kbju.S))}",cz)
       await pg.reload(); await pg.wait_for_selector('#nav button'); st=await S(); chk(len(st['recipes'])==5 and sum(1 for x in st['recipes'] if x.get('img'))==2,f'{sc}: после перезагрузки 5 рецептов, 2 с обложками; размер данных {len(json.dumps(st))//1024} КБ')
       chk(not errs,f'{sc}: нет ошибок JS {errs[:2]}'); await c.close()
     await b.close()

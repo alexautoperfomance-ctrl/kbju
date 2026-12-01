@@ -1,4 +1,4 @@
-# e2e ИИ-пути v1.22.1: ИИ-разбор, «Добавить»/«Добавить всё», приём, фолбэк (сервер заблокирован / таймаут), микрофон → ИИ; скриншоты 430x932 светлая/тёмная
+# e2e ИИ-пути v1.22.2: ИИ-разбор, «Добавить»/«Добавить всё», приём, фолбэк (сервер заблокирован / таймаут), микрофон → ИИ; скриншоты 430x932 светлая/тёмная
 import asyncio,json,sys,datetime,time
 from playwright.async_api import async_playwright
 URL=sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8765/'; LIVE='github.io' in URL; OUT='/workspace/kbju-fix/v120/'
@@ -27,7 +27,7 @@ async def main():
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     for scheme in ['light','dark']:
       c,pg,errs=await ctx(b,scheme)
-      chk('v1.22.1' in await pg.inner_text('#ver'),scheme+': версия 1.22.1')
+      chk('v1.22.2' in await pg.inner_text('#ver'),scheme+': версия 1.22.2')
       it,dt=await parse(pg,'Гречка 277 г, курица на гриле 115 г филе, банка кола добра 0 33')
       print(it); chk(len(it)==3 and all(x['ai'] for x in it) and [x['g'] for x in it]==['277','115','330'],f'{scheme}: ИИ — 3 позиции 277/115/330 ({dt:.1f} с)')
       await pg.screenshot(path=OUT+f'after-{scheme}-5-ai-items.png')

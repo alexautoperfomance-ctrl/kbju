@@ -1,4 +1,4 @@
-# v1.22.1: «просто скинул фото» с мусором вокруг — одно касание → рецепт сохранён, обложка вырезана по блюду (без текста/интерфейса/предметов).
+# v1.22.2: «просто скинул фото» с мусором вокруг — одно касание → рецепт сохранён, обложка вырезана по блюду (без текста/интерфейса/предметов).
 # python3 tests/recipe_clutter.py [URL]; iPhone-ширина 430; скриншоты KBJU_SHOTS (/workspace/kbju-fix/v122/)
 import asyncio,json,sys,os,base64,io,datetime
 from PIL import Image,ImageDraw
@@ -20,12 +20,12 @@ async def main():
     await c.add_init_script('if(!sessionStorage.getItem("s")){sessionStorage.setItem("s",1);localStorage.setItem("kbju.v1",JSON.stringify({days:{},water:{},recipes:[],custom:[],used:{},set:{water:true},v:1}))}')
     pg=await c.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.clock.set_fixed_time(datetime.datetime(2026,12,1,13,0,tzinfo=datetime.timezone(datetime.timedelta(hours=7)))); await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    chk('v1.22.1' in await pg.inner_text('#ver'),'версия 1.22.1')
+    chk('v1.22.2' in await pg.inner_text('#ver'),'версия 1.22.2')
     for i,(f,exp,cat,dish) in enumerate(CASES):
       await pg.click('[data-tab=diary]') if i else None; await pg.click('[data-tab=recipes]'); await pg.wait_for_selector('#rpin',state='attached')
       await pg.set_input_files('#rpin',IMG+f); await pg.wait_for_selector('.rscan'); await pg.wait_for_timeout(600); await pg.screenshot(path=f'{OUT}clutter-{i+1}a-progress.png')
-      await pg.wait_for_selector('#rn',timeout=90000); await pg.wait_for_timeout(500)
-      r=await pg.evaluate("({name:document.querySelector('#rn').value,cat:(document.querySelector('.rsel .rch.on')||{}).textContent,n:document.querySelectorAll('#sbody .it.ri').length,saved:!!document.querySelector('.rsaved'),crop:RCP.state.lastCrop,rec:window.__kbju.S.recipes.slice(-1)[0]})")
+      await pg.wait_for_selector('.rvb',timeout=90000); await pg.wait_for_timeout(500)
+      r=await pg.evaluate("({name:document.querySelector('.rvt').textContent,cat:document.querySelector('.rvc').textContent,n:document.querySelectorAll('#sbody .rvr').length,saved:!!document.querySelector('.rsaved'),crop:RCP.state.lastCrop,rec:window.__kbju.S.recipes.slice(-1)[0]})")
       await pg.screenshot(path=f'{OUT}clutter-{i+1}b-recipe.png')
       rc=r['rec']; cr=r['crop']['rect']
       chk(exp in r['name'].lower() and cat in (r['cat'] or '') and r['n']>=4 and r['saved'] and rc and rc.get('img','').startswith('data:image/jpeg'),f'{f}: одно фото → сохранён «{r["name"]}» [{r["cat"]}], {r["n"]} ингр., обложка {len(rc.get("img",""))//1024} КБ')

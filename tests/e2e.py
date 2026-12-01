@@ -23,7 +23,7 @@ async def main():
     await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); pg=await c.new_page()
     pg.on('console',lambda m: m.type=='error' and errs.append(m.text)); pg.on('pageerror',lambda e: errs.append(str(e)))
     await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    assert 'v1.22.1' in await pg.inner_text('#ver')
+    assert 'v1.22.2' in await pg.inner_text('#ver')
     assert await pg.locator('text=🔊').count()==0, 'нет кнопок озвучки'
     # --- микрофон v1.21 (Web Speech-запасной путь): рестарты сессий без дублей, стоп по нажатию; ниже — авто-стоп по паузе
     await pg.evaluate("window.__chunks=['на завтрак два яйца','и кофе с молоком','на обед 200 грамм гречки и куриная грудка']")
@@ -99,7 +99,7 @@ async def main():
     print('recipe ings',await pg.eval_on_selector_all('.pi .nm','e=>e.map(x=>x.textContent)'))
     await pg.click('[data-vsave]'); await pg.wait_for_selector('#rn'); await pg.fill('#rn','мой плов'); await pg.fill('#ry','1800'); await pg.fill('#rs','6'); await pg.click('[data-rsave]'); await pg.wait_for_timeout(200)
     await pg.screenshot(path='shots/recipes.png')
-    await pg.click('.rcard'); await pg.click('[data-recinfo]'); await pg.wait_for_selector('#dbody .dgrid'); rd=await pg.inner_text('#sbody2'); assert 'Витамин A' in rd; print('recipe detail ok')
+    await pg.click('[data-recinfo]'); await pg.wait_for_selector('#dbody .dgrid'); rd=await pg.inner_text('#sbody2'); assert 'Витамин A' in rd; print('recipe detail ok')
     await pg.click('[data-dadd]'); await pg.wait_for_timeout(200)
     await pg.click('[data-tab="goals"]'); await pg.fill('#cw','92'); await pg.dispatch_event('#cw','input'); await pg.click('[data-applycalc]'); await pg.screenshot(path='shots/goals.png')
     # история только для статистики в тесте

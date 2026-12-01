@@ -75,7 +75,7 @@ async function phGo(){ const P=RC.ph; if(!P||P.busy)return; P.hint=(($('#rphint'
   P.busy=true; if(P.files.length&&!$('.rscan'))phRender(); const b=$('#rpgo'); if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Читаю рецепт…'} const st=$('.rscan')?null:$('#rpst'); if(st)st.innerHTML='<div class="mu" style="margin-bottom:8px">Обычно 5–10 секунд</div>';
   try{ const imgs=await Promise.all(P.urls.map(u=>toJpeg(u,1600,.85))); const j=await AIP.recipe(imgs,P.hint); if(RC.ph!==P)return;
     const draft=await fromAI(j.recipe,P); P.busy=false; RC.ph=null;
-    if(draft.ings.length&&autoSave(draft)){ RE=JSON.parse(JSON.stringify(draft)); RE._ai=draft._ai; RE._auto=1; closeSheet(); openRecipe(); toast('✓ «'+draft.name+'» в рецептах'); if(tab==='recipes'){ render.keep=true; render() } }
+    if(draft.ings.length&&autoSave(draft)){ RE=null; if(tab==='recipes'){ render.keep=true; render() } openView(draft.id,true); toast('✓ «'+draft.name+'» в рецептах') }
     else { RE=draft; closeSheet(); openRecipe(); toast(draft.ings.length?'Проверь и сохрани':'Не нашёл продуктов — добавь вручную') } }
   catch(e){ console.warn('[kbju] рецепт по фото:',e&&e.message); if(RC.ph!==P)return; P.busy=false; if(!$('#rpgo'))phRender(); const b2=$('#rpgo'); if(b2){b2.disabled=false;b2.textContent='✨ Попробовать ещё раз'}
     const s2=$('#rpst'); if(s2)s2.innerHTML=`<div class="iwarn">${/429/.test(e&&e.message)?'Слишком часто — подожди минуту.':'Не получилось распознать (сеть?). Попробуй ещё раз.'}</div>` } }
@@ -92,8 +92,20 @@ async function fromAI(x,P){ const ix=index().filter(x=>!x.r);
   if(di>=0&&P.urls[di])img=await coverFrom(P.urls[di],di===x.dish_photo_index?x.dish_box:null);
   const r={id:uid(),name:x.name||P.hint||'Рецепт',syn:[],cat:CM[x.category]?x.category:guess(x.name),meth:x.method||'raw',servings:Math.max(1,x.servings||1),yield:x.yield_g>0?x.yield_g:0,yw:x.yield_g>0,ings,steps:(x.steps||[]).slice(0,14),_new:true,src:P.files.length?'photo':'name',_ai:{note:x.note||'',sest:!!x.servings_estimated,gen:!!x.steps_generated}};
   if(img)r.img=img; if(!r.yw){ r.yield=0 } return r }
+// ---- v1.22.2: просмотр сохранённого рецепта — только «Съесть», «Изменить», «Удалить»; «Сохранить» — лишь в правке и только после изменений
+const snap=r=>JSON.stringify({n:r.name,c:catOf(r),m:r.meth||'raw',s:r.servings,y:r.yw?r.yield:0,yw:!!r.yw,i:(r.ings||[]).map(i=>[i.n,+i.g||0]),st:r.steps||[],img:r.img||''});
+const changed=r=>r&&r._orig!=null&&snap(r)!==r._orig;
+function openView(id,saved){ const r=S.recipes.find(x=>x.id===id); if(!r){ closeSheet(); return } const {n,sv}=servOf(r), kp=n.k*sv/100;
+  sheet(`<div class="sh"><h2 class="rvt">${esc(r.name)}</h2><button class="x" data-close="1" aria-label="Закрыть">✕</button></div>
+   ${saved?'<div class="hint rsaved">✓ Сохранено в «Рецепты»</div>':''}${cover(r,'big')}
+   <div class="rvm"><span class="rvc">${CM[catOf(r)][2]} ${CM[catOf(r)][1]}</span><span class="mu">${r.servings} ${plur(r.servings,'порция','порции','порций')} · выход ${R(n.y)} г</span></div>
+   <div class="card rvk"><div class="rvkp"><b>${R(kp)}</b><span>ккал в порции ${sv} г</span></div><div class="rvkm">${chips({p:n.p*sv/100,f:n.f*sv/100,c:n.c*sv/100})}</div><div class="mu rvk100">на 100 г: ${R(n.k)} ккал · Б ${R1(n.p)} · Ж ${R1(n.f)} · У ${R1(n.c)}</div></div>
+   <h3>Ингредиенты</h3><div class="card rvi">${r.ings.map(i=>`<div class="rvr"><span class="fe">${foodEmoji(i.n)}</span><span class="rvn">${esc(i.n)}</span><span class="rvg">${i.est?'≈ ':''}${R(i.g)} г</span></div>`).join('')}</div>
+   ${(r.steps||[]).length?`<h3>Приготовление</h3><ol class="rvs">${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}
+   <button class="lnk" style="margin:4px 2px 12px" data-recinfo="${r.id}">Витамины и минералы порции →</button>
+   <div class="rvb"><button class="btn rbig" data-userec="${r.id}">🍽 Съесть</button><div class="rvb2"><button class="btn s" data-redit="${r.id}">✏️ Изменить</button><button class="btn s rdl" data-rremove="${r.id}">🗑 Удалить</button></div></div>`) }
 // ---- редактор: обложка, категория, шаги (вставляется в openRecipe)
-function editorTop(RE){ return `${RE._auto?'<div class="hint rsaved">✓ Сохранено в «Рецепты» — можно поправить и нажать «Сохранить»</div>':''}<div class="rcovwrap">${cover(RE,'big')}<div class="rcovb"><label class="btn s sm">📷 ${RE.img?'Сменить':'Обложка'}<input type="file" id="rcovin" accept="image/*" hidden></label>${RE.img?'<button class="btn s sm" data-rcovdel="1">Убрать</button>':''}</div></div>
+function editorTop(RE){ return `<div class="rcovwrap">${cover(RE,'big')}<div class="rcovb"><label class="btn s sm">📷 ${RE.img?'Сменить':'Обложка'}<input type="file" id="rcovin" accept="image/*" hidden></label>${RE.img?'<button class="btn s sm" data-rcovdel="1">Убрать</button>':''}</div></div>
   ${RE._ai&&RE._ai.note?`<div class="hint rnote">🤖 ${esc(RE._ai.note)}${RE.ings.some(i=>i.est)?' · строки с ≈ — граммовки оценены, проверь':''}</div>`:RE.ings.some(i=>i.est)?'<div class="hint rnote">≈ — граммовки оценены, проверь</div>':''}` }
 function editorCat(RE){ const c=catOf(RE); return `<label>Категория</label><div class="rchips rsel">${CATS.map(k=>`<button class="rch${c===k[0]?' on':''}" data-rsetcat="${k[0]}">${k[2]} ${k[1]}</button>`).join('')}</div>` }
 function editorSteps(RE){ return `<h3>Приготовление${RE._ai&&RE._ai.gen?' <span class="mu">(примерно — от ИИ)</span>':''}</h3><textarea id="rst" rows="${Math.min(10,Math.max(3,(RE.steps||[]).length+1))}" placeholder="Каждый шаг с новой строки">${esc((RE.steps||[]).join('\n'))}</textarea>` }
@@ -114,5 +126,5 @@ function change(t){
   if(t.id==='rpadd'){ const P=RC.ph, fs=[...(t.files||[])]; t.value=''; if(!P||!fs.length)return true; P.hint=(($('#rphint')||{}).value||'').trim(); fs.slice(0,4-P.files.length).forEach(f=>{P.files.push(f);P.urls.push(URL.createObjectURL(f))}); phRender(); return true }
   if(t.id==='rcovin'){ const f=t.files&&t.files[0]; t.value=''; if(!f||!RE)return true; syncRecipe(); syncExtra(RE); coverFrom(URL.createObjectURL(f),null).then(u=>{ if(u&&RE){RE.img=u; openRecipe()} }); return true }
   return false }
-G.RCP={coverFrom,dishRect,CATS,CM,catOf,emo,cover,view,pickerHtml,vrecRefresh,useRecipe,porcHtml,phOpen,fromAI,editorTop,editorCat,editorSteps,syncExtra,click,change,guess,state:RC};
+G.RCP={openView,snap,changed,coverFrom,dishRect,CATS,CM,catOf,emo,cover,view,pickerHtml,vrecRefresh,useRecipe,porcHtml,phOpen,fromAI,editorTop,editorCat,editorSteps,syncExtra,click,change,guess,state:RC};
 })(window);

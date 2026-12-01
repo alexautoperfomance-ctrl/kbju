@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.22.1';
+const VER='1.22.2';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -537,16 +537,16 @@ function photoInput(t){ if(!PH||!/^ph[nkpfcgm]$/.test(t.id))return false; phSync
 // ---------- рецепт ----------
 let RE=null;
 function openRecipe(r){ if(r)RE=JSON.parse(JSON.stringify(r)); if(!RE)RE={id:uid(),name:'',ings:[],yield:0,servings:1,_new:true}; const n=recipeNut(RE), raw=RE.ings.reduce((a,i)=>a+i.g,0);
-  sheet(`<div class="sh"><h2>${RE._new?'Новый рецепт':'Рецепт'}</h2><button class="x" data-close="1">✕</button></div>${RCP.editorTop(RE)}<label>Название (как будешь говорить)</label><div class="row"><input id="rn" value="${esc(RE.name)}" placeholder="мой плов">${micBtn('rn','none')}</div>${RCP.editorCat(RE)}
+  sheet(`<div class="sh"><h2>${RE._new?'Новый рецепт':'Изменить рецепт'}</h2><button class="x" data-close="1">✕</button></div>${RCP.editorTop(RE)}<label>Название (как будешь говорить)</label><div class="row"><input id="rn" value="${esc(RE.name)}" placeholder="мой плов">${micBtn('rn','none')}</div>${RCP.editorCat(RE)}
   <h3>Ингредиенты</h3>${RE.ings.map((i,k)=>`<div class="it ri"><span class="fe">${foodEmoji(i.n)}</span><div class="n"><div>${esc(i.n)}${i.ai?'<span class="aitag" title="КБЖУ от ИИ — в базе нет">ИИ</span>':''}</div><div class="mu">${i.est?'<b class="est" title="граммовка оценена">≈</b> ':''}${R(i.k*i.g/100)} ккал${i.said?' · «'+esc(i.said)+'»':''}</div></div><input style="width:80px" type="number" inputmode="numeric" data-rg="${k}" value="${R(i.g)}"><span class="mu">г</span><button data-rdel="${k}">✕</button></div>`).join('')||'<div class="mu">Пока пусто</div>'}
   <div class="row" style="margin-top:6px"><button class="btn s sp" data-radd="1">＋ Ингредиент</button><button class="btn s sp" data-rvoice="1">🎙️ Надиктовать</button></div>
   <div class="g2"><div><label>Способ приготовления</label><select id="rm">${COOK.METH.map(([k,t])=>`<option value="${k}" ${(RE.meth||'raw')===k?'selected':''}>${t}</option>`).join('')}</select></div><div><label>Порций</label><input id="rs" type="number" inputmode="numeric" value="${RE.servings}"></div></div>
   <div class="g2"><div><label>Выход готового, г ${RE.yw?'<span class="mu">(взвешено)</span>':'<span class="mu">(расчёт)</span>'}</label><input id="ry" type="number" inputmode="numeric" value="${R(n.y)}" data-v="${R(n.y)}"></div><div style="align-self:end">${RE.yw?'<button class="btn s sm" data-ryreset="1">↺ по расчёту</button>':''}</div></div>
   <div class="mu">Сырые ингредиенты: ${R(raw)} г → готовое ≈ ${R(n.cooked)} г${n.oil?` (+${n.oil} г впитанного масла)`:''} по коэффициентам USDA. Взвесил готовое — впиши свой вес.</div>
-  <div class="card" style="margin-top:8px"><div class="kv"><span>на 100 г</span><span><b>${R(n.k)}</b> ккал · ${chips(n)}</span></div><div class="kv"><span>на порцию</span><span><b>${R(n.k*n.y/Math.max(1,RE.servings)/100)}</b> ккал</span></div></div>
-  ${RE._new?'':`<button class="lnk" style="margin:2px 2px 10px" data-recinfo="${RE.id}">Витамины и минералы порции →</button>`}
+  <div class="card" style="margin-top:8px"><div class="kv"><span>на 100 г</span><span><b>${R(n.k)}</b> ккал · ${chips(n)}</span></div><div class="kv"><span>на порцию</span><span><b>${R(n.k*R(n.y/Math.max(1,RE.servings))/100)}</b> ккал</span></div></div>
   ${RCP.editorSteps(RE)}
-  <div class="row rsrow"><button class="btn sp" data-rsave="1">${RE._new?'Сохранить рецепт':'Сохранить'}</button>${RE._new?'':'<button class="btn s" data-userec="'+RE.id+'">🍽 Съесть</button><button class="btn r" data-rremove="1">Удалить</button>'}</div>`) }
+  <div class="row rsrow">${RE._new?'<button class="btn sp" data-rsave="1">Сохранить рецепт</button>':`<button class="btn sp" data-rsave="1" id="rsavebtn" ${RCP.changed(RE)?'':'hidden'}>Сохранить</button><button class="btn s" data-rview="${RE.id}">${RCP.changed(RE)?'Отмена':'← Назад'}</button>`}</div>`);
+  if(!RE._new&&RE._orig==null){ syncRecipe(); RE._orig=RCP.snap(RE) } }
 function syncRecipe(){ const n=$('#rn'); if(!n)return; RE.name=n.value.trim(); if(RE.yw===undefined)RE.yw=!!RE.yield; if($('#rm'))RE.meth=$('#rm').value; const ry=$('#ry'), y=ry?+ry.value||0:0; /* только если пользователь сам изменил поле — иначе старый расчётный выход «залипал» и делил БЖУ (100 г вырезки → 105 г белка) */ if(y&&ry.value!==ry.dataset.v&&Math.abs(y-recipeNut(RE).y)>=1){RE.yield=y;RE.yw=true} RE.servings=Math.max(1,+$('#rs').value||1); document.querySelectorAll('[data-rg]').forEach(x=>{ const v=+x.value||0, i=RE.ings[+x.dataset.rg]; if(v!==R(i.g))delete i.est; i.g=v }); RCP.syncExtra(RE) }
 // ---------- запись ----------
 // Детали порции: КБЖУ, клетчатка, сахара, все витамины/минералы с % нормы
@@ -620,13 +620,15 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
   if(d.sources){ e.preventDefault&&e.preventDefault(); openSources(); return }
   if(d.ryreset){ syncRecipe(); RE.yw=false; RE.yield=0; openRecipe(); return }
   if(d.newrec){ RE=null; openRecipe(); if(d.newrec==='voice')setTimeout(()=>{syncRecipe();openVoice(null,'recipe')},50); return }
-  if(d.editrec){ RE=null; openRecipe(S.recipes.find(r=>r.id===d.editrec)); return }
+  if(d.editrec){ RE=null; RCP.openView(d.editrec); return }
+  if(d.redit){ RE=null; openRecipe(S.recipes.find(r=>r.id===d.redit)); return }
+  if(d.rview){ RE=null; RCP.openView(d.rview); return }
   if(d.userec){ const id=d.userec; RE=null; if(tab!=='diary'){ cur=dk(); tab='diary'; render() } openVoice(cur===dk()?KP.defaultMeal():'обед'); RCP.useRecipe(id); return }
   if(d.radd){ syncRecipe(); openPicker('',f=>{RE.ings.push({n:f.n,g:f.po||100,k:f.k,p:f.p,f:f.f,c:f.c,m:f.m||microOf(f.n)||undefined}); openRecipe()}); return }
   if(d.rvoice){ syncRecipe(); openVoice(null,'recipe'); return } if(d.rdel){ syncRecipe(); RE.ings.splice(+d.rdel,1); openRecipe(); return }
-  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new; delete RE._ai; delete RE._auto; if(!RE.cat)RE.cat=RCP.catOf(RE);
-    const i=S.recipes.findIndex(r=>r.id===RE.id); if(i>=0)S.recipes[i]=RE; else S.recipes.push(RE); try{ save() }catch(e){ delete RE.img; try{ save(); toast('Память браузера заполнена — рецепт сохранён без обложки') }catch(e2){ toast('Не удалось сохранить: память браузера заполнена'); return } } dirty(); RCP.state.cat='all'; RE=null; closeSheet(); tab='recipes'; render(); toast('Рецепт сохранён'); return }
-  if(d.rremove){ if(!confirm('Удалить рецепт?'))return; S.recipes=S.recipes.filter(r=>r.id!==RE.id); save(); dirty(); RE=null; closeSheet(); render(); return }
+  if(d.rsave){ syncRecipe(); if(!RE.name)return toast('Назови рецепт'); if(!RE.ings.length)return toast('Добавь ингредиенты'); if(!RE.yw){RE.yield=recipeNut(RE).cooked;RE.yw=false} delete RE._new; delete RE._ai; delete RE._auto; delete RE._orig; if(!RE.cat)RE.cat=RCP.catOf(RE);
+    const i=S.recipes.findIndex(r=>r.id===RE.id); if(i>=0)S.recipes[i]=RE; else S.recipes.push(RE); try{ save() }catch(e){ delete RE.img; try{ save(); toast('Память браузера заполнена — рецепт сохранён без обложки') }catch(e2){ toast('Не удалось сохранить: память браузера заполнена'); return } } dirty(); RCP.state.cat='all'; const sid=RE.id; RE=null; tab='recipes'; render.keep=true; render(); RCP.openView(sid); toast('Рецепт сохранён'); return }
+  if(d.rremove){ const rid=d.rremove!=='1'?d.rremove:RE&&RE.id, rr=S.recipes.find(r=>r.id===rid); if(!rr||!confirm('Удалить рецепт «'+rr.name+'»?'))return; S.recipes=S.recipes.filter(r=>r.id!==rid); save(); dirty(); RE=null; closeSheet(); render(); return }
   if(d.savegoals){ ['k','p','f','c','w'].forEach(k=>S.goals[k]=R(+$('#g'+k).value||S.goals[k])); save(); toast('Цели сохранены'); render(); return }
   if(d.applycalc){ readProf(); const m=mifflin(S.prof); Object.assign(S.goals,{k:m.k,p:m.p,f:m.f,c:m.c}); save(); render(); toast('Цели обновлены по калькулятору'); return }
   if(d.export){ const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='kbju-'+dk()+'.json'; document.body.appendChild(a); a.click(); a.remove(); return }
@@ -645,6 +647,9 @@ document.addEventListener('input',e=>{ const t=e.target,d=t.dataset;
   if(t.id==='swater'){S.set.water=t.checked;save();return}
   if(t.id==='smicdbg'){S.set.micdbg=t.checked;save();const el=$('#micdbg');if(el){el.style.display=t.checked?'block':'none';el.textContent=t.checked?'🎙 отладка включена — нажми микрофон':''}return}
 });
+function reDirty(){ if(!RE||RE._new||RE._orig==null||!$('#rsavebtn'))return; syncRecipe(); const ch=RCP.changed(RE), b=$('#rsavebtn'); b.hidden=!ch; const c=document.querySelector('[data-rview]'); if(c)c.textContent=ch?'Отмена':'← Назад' }
+document.addEventListener('input',e=>{ if(RE&&e.target.closest&&e.target.closest('#sbody'))reDirty() },true);
+document.addEventListener('change',e=>{ if(RE&&e.target.closest&&e.target.closest('#sbody'))reDirty() },true);
 document.addEventListener('toggle',e=>{ const t=e.target; if(!t.classList)return; if(t.classList.contains('nutri')){S.set.nutriOpen=t.open;save()} else if(t.dataset&&t.dataset.k){S.set[t.dataset.k]=t.open;save()} },true);
 document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(RCP.change(t))return; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
   if(t.id==='imp'&&t.files[0]){ t.files[0].text().then(x=>{ const j=JSON.parse(x); if(!j.days)throw 0; if(!confirm('Заменить текущие данные импортом?'))return; S=Object.assign(def(),j); save(); dirty(); render(); toast('Импортировано') }).catch(()=>toast('Неверный файл')) } });
