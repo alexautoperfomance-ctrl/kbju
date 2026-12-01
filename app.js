@@ -1,5 +1,5 @@
 'use strict';
-const VER='1.21.0';
+const VER='1.21.1';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
@@ -123,7 +123,11 @@ let lastAdv={};
 function render(){ $('#dlabel').textContent=tab==='diary'||(tab==='stats'&&statMode==='day')?fmtD(cur):({menu:'Меню на неделю',stats:'Статистика',recipes:'Рецепты',goals:'Цели',more:'Ещё'})[tab];
   $('#prev').style.visibility=$('#next').style.visibility=(tab==='diary'||tab==='stats')?'visible':'hidden';
   $('#nav').innerHTML=[['diary','📒','Дневник'],['menu','🍽','Меню'],['stats','📊','Статистика'],['recipes','🍲','Рецепты'],['goals','🎯','Цели'],['more','⚙️','Ещё']].map(([k,i,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${NAVI[k]||''}<b>${i}</b>${n}</button>`).join('');
-  document.body.classList.toggle('notab',tab!=='diary'); $('#app').innerHTML=({diary:vDiary,menu:vMenu,stats:vStats,recipes:vRecipes,goals:vGoals,more:vMore})[tab](); if(tab==='diary')animMicro(); if(!render.keep)window.scrollTo(0,0); render.keep=false }
+  document.body.classList.toggle('notab',tab!=='diary'); // v1.21.1: прокрутка сохраняется при любом обновлении той же вкладки (вода, +, удаление, граммы); наверх — только при смене вкладки
+  const key=tab+'|'+(tab==='stats'?statMode:''), y=window.scrollY||0, same=render.key===key; render.key=key;
+  const app=$('#app'); if(same)app.style.minHeight=app.offsetHeight+'px';  // страница не «схлопывается» на время замены
+  app.innerHTML=({diary:vDiary,menu:vMenu,stats:vStats,recipes:vRecipes,goals:vGoals,more:vMore})[tab](); if(tab==='diary')animMicro();
+  if(same||render.keep){ window.scrollTo(0,y); app.style.minHeight=''; if((window.scrollY||0)!==y)window.scrollTo(0,y) } else window.scrollTo(0,0); render.keep=false }
 let ringSeen=false;
 function heroHtml(t,g){ const left=R(g.k-t.k), over=left<0, p=Math.min(1,g.k?t.k/g.k:0), sz=196, sw=16, r=(sz-sw)/2-2, C=2*Math.PI*r, off=C*(1-p), anim=!ringSeen; ringSeen=true;
   const mp=(n,v,gg,col)=>`<div class="hm"><span>${n}</span><b>${R(v)}<small> / ${R(gg)} г</small></b><div class="tr"><i style="width:${Math.min(100,gg?v/gg*100:0)}%;background:${v>gg*1.1?'#ff8a80':col}"></i></div></div>`;

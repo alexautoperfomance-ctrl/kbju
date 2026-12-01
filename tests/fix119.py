@@ -39,7 +39,7 @@ async def main():
     await c.route('**/kbju-api/**',lambda r: r.abort('connectionrefused')); await c.add_init_script(FAKE); await c.add_init_script('if(!localStorage.getItem("kbju.v1"))localStorage.setItem("kbju.v1",'+json.dumps(json.dumps(SEED))+')')
     pg=await c.new_page(); pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
     await pg.clock.set_fixed_time(at(13,0)); await pg.goto(URL); await pg.wait_for_selector('#nav button')
-    chk('v1.21.0' in await pg.inner_text('#ver'),'версия 1.21.0')
+    chk('v1.21.1' in await pg.inner_text('#ver'),'версия 1.21.1')
     for t in PHR:
       r=await parse(pg,t); res['phrases'].append([t,r]); print(t,'=>',[(x['n'],x['g'],x['u'],x['k'],x['meal'],x['warn']) for x in r])
       if t.startswith('гречка 277гп'):
