@@ -88,7 +88,7 @@ class H(BaseHTTPRequestHandler):
     with lock:
       cache[key]=items
       while len(cache)>CMAX: cache.popitem(last=False)
-    log(ip=ip,ms=ms,n=len(items),pt=u.get('prompt_tokens'),ct=u.get('completion_tokens'),cached_pt=(u.get('prompt_tokens_details') or {}).get('cached_tokens'),text=text[:200])
+    log(ip=ip,ms=ms,n=len(items),pt=u.get('prompt_tokens'),ct=u.get('completion_tokens'),cached_pt=(u.get('prompt_tokens_details') or {}).get('cached_tokens'),usd=round((u.get('cost_in_usd_ticks') or 0)/1e10,6),text=text[:200])
     self.reply(200,{'items':items,'model':MODEL,'ms':ms})
 if __name__=='__main__':
   s=ThreadingHTTPServer(('127.0.0.1',8791),H); s.daemon_threads=True; print('kbju-parse on 127.0.0.1:8791',MODEL,flush=True); s.serve_forever()
