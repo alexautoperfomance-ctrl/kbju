@@ -147,13 +147,13 @@ def rclean(r,nimg):
 # v1.23: продукт по фото — vision + Open Food Facts + поиск в интернете
 PPROMPT=open(os.path.join(D,'product_prompt.txt'),encoding='utf-8').read()
 PMODEL=os.environ.get('KBJU_PMODEL',RMODEL)
-PSCHEMA={"type":"object","additionalProperties":False,"required":["name","brand","flavor","barcode","net_g","piece_g","packaged","label_visible","kcal100","p100","f100","c100","query","aliases","note"],
+PSCHEMA={"type":"object","additionalProperties":False,"required":["name","brand","flavor","barcode","net_g","piece_g","packaged","label_visible","kcal100","p100","f100","c100","query","aliases","ingredients","note"],
  "properties":{"name":{"type":"string"},"brand":{"type":"string"},"flavor":{"type":"string"},"barcode":{"type":"string"},
   "net_g":{"type":"number"},"piece_g":{"type":"number"},"packaged":{"type":"boolean"},"label_visible":{"type":"boolean"},
   "kcal100":{"type":"number"},"p100":{"type":"number"},"f100":{"type":"number"},"c100":{"type":"number"},
-  "query":{"type":"string"},"aliases":{"type":"array","items":{"type":"string"}},"note":{"type":"string"}}}
-OFF_FIELDS='code,product_name,product_name_ru,brands,nutriments,serving_quantity,quantity,product_quantity,product_quantity_unit,url,link,image_url'
-UA={'User-Agent':'KBJU/1.23 (nutrition diary; https://alexautoperfomance-ctrl.github.io/kbju/)'}
+  "query":{"type":"string"},"aliases":{"type":"array","items":{"type":"string"}},"ingredients":{"type":"string"},"note":{"type":"string"}}}
+OFF_FIELDS='code,product_name,product_name_ru,brands,nutriments,serving_quantity,quantity,product_quantity,product_quantity_unit,url,link,image_url,ingredients_text,ingredients_text_ru,ingredients_text_en'
+UA={'User-Agent':'KBJU/1.24 (nutrition diary; https://alexautoperfomance-ctrl.github.io/kbju/)'}
 def http_get(url,timeout=7,tries=2):
   last=None
   for i in range(tries):
@@ -192,10 +192,12 @@ def off_map(p):
   if unit.lower() in ('kg','l') and pq and pq<=10: pq*=1000
   url=p.get('url') or p.get('link') or ('https://world.openfoodfacts.org/product/'+str(p.get('code') or ''))
   if not nm and k is None: return None
+  ing=p.get('ingredients_text_ru') or p.get('ingredients_text') or p.get('ingredients_text_en') or ''
+  ing=re.sub(r'\s+',' ',str(ing)).strip()[:800]
   return {'name':re.sub(r'\s+',' ',nm)[:80],'brand':br.split(',')[0].strip()[:40],'barcode':str(p.get('code') or ''),
     'kcal100':round(k,1) if k is not None and 0<=k<=950 else None,
     'p100':mac('proteins_100g'),'f100':mac('fat_100g'),'c100':mac('carbohydrates_100g'),
-    'net_g':int(pq) if 5<=pq<=5000 else 0,'url':url,'source':'off'}
+    'net_g':int(pq) if 5<=pq<=5000 else 0,'url':url,'source':'off','ingredients':ing}
 def off_by_code(code):
   code=re.sub(r'\D','',str(code or ''))
   if len(code)<8: return None
@@ -271,6 +273,39 @@ def nutr_ok(k,p,f,c):
     return k>0 or len(vals)>=2
   except Exception:
     return False
+# типичные КБЖУ на 100 г, если этикетка/OFF/поиск не дали цифр. Первое совпадение (более узкое — выше).
+TYPICALS=(
+  (('сырок','глазирован'), 407, 8.5, 27.8, 32, 45, 45, 'типичные значения для глазированного сырка, примерно'),
+  (('сырок','изюм'), 290, 8, 19, 23, 50, 50, 'типичные значения для творожного сырка, примерно'),
+  (('сырок','творож'), 290, 8, 19, 23, 50, 50, 'типичные значения для творожного сырка, примерно'),
+  (('сырок',), 400, 8.5, 27, 32, 45, 45, 'типичные значения для сырка, примерно'),
+  (('скир',), 60, 10, 0.2, 4, 150, 150, 'типичные значения для скира, примерно'),
+  (('skyr',), 60, 10, 0.2, 4, 150, 150, 'типичные значения для скира, примерно'),
+  (('греческий','йогурт'), 73, 10, 2, 3.9, 150, 150, 'типичные значения для греческого йогурта, примерно'),
+  (('йогурт',), 84, 2.8, 2.5, 13, 125, 125, 'типичные значения для йогурта, примерно'),
+  (('творог',), 159, 16, 9, 3, 0, 180, 'типичные значения для творога, примерно'),
+  (('кефир',), 51, 3, 2.5, 4, 0, 200, 'типичные значения для кефира, примерно'),
+  (('молоко',), 60, 3.2, 3.2, 4.7, 0, 200, 'типичные значения для молока, примерно'),
+  (('протеинов','батончик'), 350, 30, 10, 35, 50, 50, 'типичные значения для протеинового батончика, примерно'),
+  (('protein','bar'), 350, 30, 10, 35, 50, 50, 'типичные значения для протеинового батончика, примерно'),
+  (('батончик',), 480, 6, 24, 60, 50, 50, 'типичные значения для батончика, примерно'),
+  (('шоколад',), 540, 7, 34, 52, 0, 80, 'типичные значения для шоколада, примерно'),
+  (('чипсы',), 520, 6, 32, 53, 0, 150, 'типичные значения для чипсов, примерно'),
+  (('печенье',), 480, 7, 20, 68, 12, 0, 'типичные значения для печенья, примерно'),
+  (('хлеб',), 250, 8, 3, 48, 30, 0, 'типичные значения для хлеба, примерно'),
+  (('сок',), 45, 0.3, 0.1, 11, 0, 200, 'типичные значения для сока, примерно'),
+)
+def _blob(*parts):
+  return re.sub(r'\s+',' ',' '.join(str(x or '') for x in parts).lower().replace('ё','е'))
+def typial_of(*parts):
+  blob=_blob(*parts)
+  if len(blob)<3: return None
+  for keys,k,p,f,c,pc,net,lab in TYPICALS:
+    if all(x in blob for x in keys):
+      return {'kcal100':k,'p100':p,'f100':f,'c100':c,'piece_g':pc,'net_g':net,'source':'typical','source_label':lab}
+  return None
+def ping(s):
+  return re.sub(r'\s+',' ',str(s or '')).strip()[:800]
 def off_fits(vis,off):
   if not off or not vis: return True
   def norm(s): return re.sub(r'\s+',' ',str(s or '').lower().replace('ё','е').replace('.', ' '))
@@ -326,9 +361,9 @@ def product_fill_ai(name,brand,snips,off):
     bits.append('Open Food Facts: '+json.dumps({k:off.get(k) for k in ('name','brand','kcal100','p100','f100','c100','net_g','url')},ensure_ascii=False))
   if snips: bits.append('Фрагменты из поиска:\n- '+'\n- '.join(snips[:6]))
   bits.append('Верни КБЖУ на 100 г именно этого товара (официальные/типичные значения этой позиции). Если не уверен — нули и note.')
-  schema={"type":"object","additionalProperties":False,"required":["kcal100","p100","f100","c100","net_g","piece_g","url","note"],
+  schema={"type":"object","additionalProperties":False,"required":["kcal100","p100","f100","c100","net_g","piece_g","url","ingredients","note"],
     "properties":{"kcal100":{"type":"number"},"p100":{"type":"number"},"f100":{"type":"number"},"c100":{"type":"number"},
-     "net_g":{"type":"number"},"piece_g":{"type":"number"},"url":{"type":"string"},"note":{"type":"string"}}}
+     "net_g":{"type":"number"},"piece_g":{"type":"number"},"url":{"type":"string"},"ingredients":{"type":"string"},"note":{"type":"string"}}}
   body=json.dumps({"model":PMODEL,"temperature":0,"messages":[{"role":"system","content":"Ты помощник дневника КБЖУ. Верни только JSON. Цифры — на 100 г. Не выдумывай ссылки: url только если это известная страница продукта, иначе пустая строка."},{"role":"user","content":'\n'.join(bits)}],
     "response_format":{"type":"json_schema","json_schema":{"name":"nutr","strict":True,"schema":schema}}},ensure_ascii=False).encode()
   c=http.client.HTTPSConnection('api.x.ai',timeout=40,context=CTX)
@@ -387,8 +422,18 @@ def pclean(vis,barcode,off,web,fill):
   # если вкус виден и не вошёл в имя
   if flavor and flavor.lower() not in name.lower() and len(name)+len(flavor)<70:
     name=(name+' '+flavor).strip()
+  ing=ping((vis or {}).get('ingredients') or '') or ping((off or {}).get('ingredients') or '') or ping((fill or {}).get('ingredients') or '')
+  if not (k or p or f or c):
+    typ=typial_of(name,brand,flavor,(vis or {}).get('query') or '')
+    if typ:
+      k,p,f,c=typ['kcal100'],typ['p100'],typ['f100'],typ['c100']
+      if not piece and typ.get('piece_g'): piece=int(typ['piece_g'])
+      if not net and typ.get('net_g'): net=int(typ['net_g'])
+      src='typical'; src_label=typ['source_label']
+      note=(note+' КБЖУ типичные для этой категории, сверь с упаковкой.').strip()[:200]
   return {'name':name,'brand':brand,'flavor':flavor,'barcode':code,'kcal100':k,'p100':p,'f100':f,'c100':c,
-    'net_g':net,'piece_g':piece,'source':src,'source_label':src_label,'url':url,'aliases':aliases[:6],'note':note,'packaged':bool((vis or {}).get('packaged'))}
+    'net_g':net,'piece_g':piece,'source':src,'source_label':src_label,'url':url,'aliases':aliases[:6],'ingredients':ing,
+    'note':note,'packaged':bool((vis or {}).get('packaged'))}
 
 class H(BaseHTTPRequestHandler):
   server_version='kbju-parse'; sys_version=''
@@ -483,9 +528,20 @@ class H(BaseHTTPRequestHandler):
             log(ip=ip,product_fill_err=str(e)[:200])
       out=pclean(vis,code,off,snips,fill)
     except Exception as e:
-      log(ip=ip,product_err=str(e)[:200]); return self.reply(502,{'error':'llm failed'})
+      log(ip=ip,product_err=str(e)[:200])
+      # не оставляем пустую форму: если есть имя/подсказка — типичные значения категории
+      vis=vis or ({'name':hint} if hint else {})
+      if not (vis.get('name') or hint or barcode):
+        return self.reply(502,{'error':'llm failed'})
+      try:
+        if barcode and not off: off=off_by_code(barcode)
+        out=pclean(vis,barcode,off,snips,fill)
+      except Exception:
+        return self.reply(502,{'error':'llm failed'})
+      if not nutr_ok(out.get('kcal100'),out.get('p100'),out.get('f100'),out.get('c100')):
+        return self.reply(502,{'error':'llm failed'})
     ms=int((time.time()-t0)*1000); usd=round((usage.get('cost_in_usd_ticks') or 0)/1e10,6)
-    log(ip=ip,product_ms=ms,imgs=len(imgs),kb=n//1024,pt=usage.get('prompt_tokens'),ct=usage.get('completion_tokens'),usd=usd,name=out['name'],src=out['source'],code=out.get('barcode') or '',hint=hint[:80])
+    log(ip=ip,product_ms=ms,imgs=len(imgs),kb=n//1024,pt=usage.get('prompt_tokens'),ct=usage.get('completion_tokens'),usd=usd,name=out['name'],src=out['source'],code=out.get('barcode') or '',hint=hint[:80],k=out.get('kcal100'),p=out.get('p100'),f=out.get('f100'),c=out.get('c100'),ing=bool(out.get('ingredients')),net=out.get('net_g') or 0,pc=out.get('piece_g') or 0)
     self.reply(200,{'product':out,'model':PMODEL,'ms':ms,'usd':usd})
   def do_GET(self):
     if self.path.split('?')[0]=='/health': return self.reply(200,{'ok':True,'model':MODEL})

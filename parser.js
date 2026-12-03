@@ -72,11 +72,27 @@ function same(a,b){ return sim(a,b)>=.88 }
 function scoreName(q,n){ let mq=0,fz=0,used=new Set(); q.forEach((t,qi)=>{ let bi=-1,bs=0; n.forEach((x,ii)=>{ if(used.has(ii))return; let v=sim(t,x); if(v<.9&&q.raw&&n.raw){ const w=sim(q.raw[qi],n.raw[ii]); if(w>v)v=Math.min(w,.8) } if(v>.6&&q.raw&&n.raw&&q.raw[qi].length<=4&&n.raw[ii]&&n.raw[ii].length-q.raw[qi].length>=2&&n.raw[ii].startsWith(q.raw[qi]))v=.6; if(v>bs){bs=v;bi=ii} });
    if(bi>=0){mq+=bs;used.add(bi);if(bs<.9)fz++; if(q.raw&&n.raw&&q.raw[qi]&&q.raw[qi].length>=4&&n.raw[bi]){ const e=w=>w.replace(/(ой|ом|а|я|ы|и|у|ю|е)$/,''); if(q.raw[qi]===n.raw[bi]||e(q.raw[qi])===e(n.raw[bi]))mq+=.1 }} });
   if(!mq)return {s:-1,fz:0}; const extra=n.length-used.size; return {s:mq*10-extra*3.2-(q.length-used.size)*6+(sim(q[0],n[0])>=.9?1.5:0),fz,all:used.size===q.length} }
-function search(index,text,lim){ const qw=tokens(String(text).replace(/без\s+\S+/g,' ')).filter(t=>!STOP.has(t)&&!FILLER.has(t)&&!SIZE[t]&&!(t in ONES)), q=qw.map(stem); q.raw=qw; if(!q.length)return [];
-  const out=[]; for(const it of index){ let b=-1e9,fz=0,al=false; it.ns.forEach((n,ni)=>{const r=scoreName(q,n),s=r.s+(ni===0?.3:0); if(s>b){b=s;fz=r.fz;al=r.all}})
-   if(b>0&&it.f.src==='offru'&&fz)continue;
-   if(b>0){ if(it.r)b+=1; if(it.f.src==='derived')b-=.6; if(it.f.src==='off'||it.f.src==='offru')b-=.3; if(it.f.used)b+=Math.min(1.5,it.f.used*.3); if(it.f.own)b+=2.6; out.push({it,b,fz,al}) } }
-  const qs=String(text).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(), ex=x=>x.it.f&&x.it.f.n===qs?1:0; out.sort((a,b)=>b.b-a.b||ex(b)-ex(a)); return out.slice(0,lim||8).map(x=>({food:x.it.f,recipe:x.it.r,score:x.b,fz:x.fz,all:x.al,full:!x.fz&&x.b>=q.length*10-1})) }
+function search(index,text,lim){
+  function run(qstr){ const qw=tokens(String(qstr)).filter(t=>!STOP.has(t)&&!FILLER.has(t)&&!SIZE[t]&&!(t in ONES)), q=qw.map(stem); q.raw=qw; if(!q.length)return {q,out:[]};
+    const out=[]; for(const it of index){ let b=-1e9,fz=0,al=false; it.ns.forEach((n,ni)=>{const r=scoreName(q,n),s=r.s+(ni===0?.3:0); if(s>b){b=s;fz=r.fz;al=r.all}})
+     if(b>0&&it.f.src==='offru'&&fz)continue;
+     if(b>0){ if(it.r)b+=1; if(it.f.src==='derived')b-=.6; if(it.f.src==='off'||it.f.src==='offru')b-=.3; if(it.f.used)b+=Math.min(1.5,it.f.used*.3); if(it.f.own)b+=2.6; out.push({it,b,fz,al}) } }
+    return {q,out} }
+  const raw=String(text||''), bez=raw.match(/без\s+\S+/ig)||[];
+  // «без сахара» обычно исключение; «яйцо без желтка» — часть названия. Если в базе есть продукт с «без …», не вырезаем.
+  let pack=run(raw), q=pack.q, out=pack.out;
+  if(bez.length){ const stripped=raw.replace(/без\s+\S+/gi,' '), lo=s=>String(s||'').toLowerCase().replace(/ё/g,'е');
+    const needles=bez.map(s=>lo(s));
+    const restTok=tokens(stripped).filter(t=>!STOP.has(t)&&!FILLER.has(t)&&!SIZE[t]&&!(t in ONES));
+    const hit=out.filter(x=>{
+      if(!needles.some(w=>lo(x.it.f.n).includes(w))) return false;
+      if(!restTok.length) return true;
+      const blob=lo(x.it.f.n)+' '+(x.it.f.s||[]).map(lo).join(' ');
+      return restTok.every(t=>blob.includes(lo(t))||blob.includes(stem(t)));
+    });
+    if(hit.length) out=hit;
+    else { pack=run(stripped); q=pack.q; out=pack.out } }
+  const qs=raw.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(), ex=x=>x.it.f&&x.it.f.n===qs?1:0; out.sort((a,b)=>b.b-a.b||ex(b)-ex(a)); return out.slice(0,lim||8).map(x=>({food:x.it.f,recipe:x.it.r,score:x.b,fz:x.fz,all:x.al,full:!x.fz&&x.b>=q.length*10-1})) }
 // ---------- разбор ----------
 function defaultMeal(d){ const h=(d||new Date()).getHours(); return h>=4&&h<11?'завтрак':h<16&&h>=11?'обед':h>=16&&h<18?'перекус':h>=18&&h<23?'ужин':'перекус' }
 function grams(food,num,unit,size,tsp,after){ const pc=food&&food.pc, po=food&&food.po; let n=num==null?null:num, g;

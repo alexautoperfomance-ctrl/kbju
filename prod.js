@@ -1,4 +1,4 @@
-// v1.23.0: раздел «Продукты» — свои товары из фото/ручного ввода, граммы и «1 шт», поиск, правка, удаление
+// v1.24.0: раздел «Продукты» — свои товары из фото/ручного ввода, граммы и «1 шт», поиск, правка, удаление
 (function(G){
 'use strict';
 const R=Math.round, R1=x=>Math.round(x*10)/10, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -14,10 +14,11 @@ function aliases(f){ const out=[]; const add=x=>{ x=String(x||'').replace(/\s+/g
   (f.s||[]).forEach(add); add(f.brand); if(f.brand&&f.n){ const short=f.n.replace(new RegExp(f.brand.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').trim(); add(short); add((f.brand+' '+short).trim()) }
   if(f.flavor)add(f.flavor); return out.slice(0,8) }
 function upsert(f){ migrate();
+  const ing=String(f.ing||'').replace(/\s+/g,' ').trim().slice(0,800);
   const row={id:f.id||uid(),n:String(f.n||'').trim(),k:R(+f.k||0),p:+(+f.p||0).toFixed(1),f:+(+f.f||0).toFixed(1),c:+(+f.c||0).toFixed(1),
     po:R(+f.po||f.pc||f.net||100)||100,pc:f.pc&&+f.pc>=5&&+f.pc<=800?R(+f.pc):undefined,net:f.net&&+f.net>=5?R(+f.net):undefined,
     brand:f.brand?String(f.brand).trim():undefined,flavor:f.flavor?String(f.flavor).trim():undefined,
-    url:f.url||undefined,code:f.code||undefined,src:f.src||'custom',srcLabel:f.srcLabel||undefined,s:aliases(f),cat:f.cat||'',m:f.m,own:1};
+    url:f.url||undefined,code:f.code||undefined,src:f.src||'custom',srcLabel:f.srcLabel||undefined,ing:ing||undefined,s:aliases(f),cat:f.cat||'',m:f.m,own:1};
   if(!row.n)return null;
   const i=S.custom.findIndex(c=>c.id===row.id||(!f.id&&norm(c.n)===norm(row.n)&&( !row.code||c.code===row.code)));
   if(i>=0){ row.id=S.custom[i].id; row.m=row.m||S.custom[i].m; S.custom[i]=Object.assign({},S.custom[i],row) } else S.custom.push(row);
@@ -40,12 +41,17 @@ function pickerHtml(){ migrate(); const L=list();
   if(!L.length) return `<div class="vrec vprod"><div class="vrh"><b>🛒 Мои продукты</b><label class="lnk">📷 добавить по фото<input type="file" id="pfin" accept="image/*" hidden></label></div><div class="mu">Сфотографируй упаковку — продукт появится здесь, и его можно назвать голосом.</div></div>`;
   const shown=L.slice(-12).reverse();
   return `<div class="vrec vprod"><div class="vrh"><b>🛒 Мои продукты</b><span class="mu">нажми — укажешь граммы</span></div><div class="vrl">${shown.map(f=>`<button class="vrc" data-pfuse="${f.id}"><div class="rcov sm c-snack"><span>${(typeof foodEmoji==='function'?foodEmoji(f.n):'🧀')}</span></div><span class="rcn">${esc(f.n)}</span><span class="rcm">${R(f.k)} ккал /100 г${f.pc?' · '+f.pc+' г':''}</span></button>`).join('')}</div></div>` }
+function eatList(pc,net){ const btns=[], piece=+pc||0, pack=+net||0, base=piece||pack;
+  if(base){ const half=R(base/2); if(half>=5)btns.push([half,'½']) }
+  if(piece) btns.push([piece,'1 шт']);
+  if(pack) btns.push([pack,'вся упаковка']);
+  else if(piece) btns.push([piece,'вся упаковка']);
+  [50,100].forEach(n=>btns.push([n,n+' г']));
+  return btns }
+function eatHtml(pc,net,g,attr,prefix){ const val=v=>prefix!=null?prefix+':'+v:v;
+  return `<div class="porc">${eatList(pc,net).map(([v,l])=>`<button class="pch${Math.abs((+g||0)-v)<1?' on':''}" ${attr}="${val(v)}">${l}</button>`).join('')}</div>` }
 function gramsHtml(it,i){ const f=it&&it.food; if(!f||!(f.own||f.src==='photo'||f.src==='custom'||(f.pc&&S.custom.some(c=>c.n===f.n))))return '';
-  const pc=f.pc||0, g=+it.g||0, btns=[];
-  if(pc){ [1,2].forEach(n=>btns.push([pc*n,(n===1?'1 шт':'2 шт')])) }
-  [50,100,150,200].forEach(n=>{ if(!pc||Math.abs(n-pc)>8&&Math.abs(n-2*pc)>8)btns.push([n,n+' г']) });
-  if(f.net&&(!pc||Math.abs(f.net-pc)>8))btns.push([f.net,'упаковка'])
-  return `<div class="porc">${btns.map(([v,l])=>`<button class="pch${Math.abs(g-v)<1?' on':''}" data-ipg="${i}:${v}">${l}</button>`).join('')}</div>` }
+  return eatHtml(f.pc,f.net,it.g,'data-ipg',i) }
 function useInVoice(id){ const f=byId(id); if(!f||!V)return; const food=foodOf(f); const g=food.pc&&food.pc<=600?food.pc:food.po||100;
   const meal=($('#vmeal')&&$('#vmeal').value)||V.meal||(cur===dk()?KP.defaultMeal():'обед');
   const it={meal,text:f.n,raw:'мой продукт',g,num:g,unit:'g',after:false,food,alts:[food],cands:[food],full:true,all:true,unsure:false,fix:[],note:food.pc&&g===food.pc?('1 шт ≈ '+food.pc+' г'):''};
@@ -61,20 +67,21 @@ function renderCard(f,opts){ const E=P.edit, g=+E.g||0, k=f.k||0, n=KP.nutr({k:+
    ${!neu&&f.srcLabel?`<div class="mu psrc">${esc(f.srcLabel)}${f.url?` · <a href="${esc(f.url)}" target="_blank" rel="noopener">источник</a>`:''}${f.code?' · штрихкод '+esc(f.code):''}</div>`:''}
    <label>Название</label><input id="pfn" value="${esc(f.n||'')}" placeholder="например: сырок Б.Ю. Александров ваниль">
    <div class="g2"><div><label>Бренд</label><input id="pfbr" value="${esc(f.brand||'')}" placeholder="необязательно"></div><div><label>1 шт, г</label><input id="pfpc" type="number" inputmode="numeric" value="${esc(f.pc||'')}" placeholder="если штучный"></div></div>
+   <div class="g2"><div><label>Упаковка, г</label><input id="pfnet" type="number" inputmode="numeric" value="${esc(f.net||'')}" placeholder="вся пачка"></div><div></div></div>
+   <label>Состав</label><textarea id="pfing" rows="${f.ing?3:2}" placeholder="если известен">${esc(f.ing||'')}</textarea>
    <div class="mu" style="margin-top:8px">На 100 г</div><div class="g4">${inp('pfk',f.k,'Ккал')}${inp('pfp',f.p,'Б')}${inp('pff',f.f,'Ж')}${inp('pfc',f.c,'У')}</div>
    <div class="g2"><div><label>Съел, г</label><input id="pfg" type="number" inputmode="numeric" value="${esc(E.g)}"></div><div><label>Куда записать</label><select id="pfm">${MEALS.map(m=>`<option ${E.meal===m?'selected':''}>${m}</option>`).join('')}</select></div></div>
-   <div class="porc" id="pfgb">${gramBtns(pc,f.net,g)}</div>
+   <div class="porc" id="pfgb">${eatList(pc,f.net).map(([v,l])=>`<button class="pch${Math.abs(g-v)<1?' on':''}" data-pfg="${v}">${l}</button>`).join('')}</div>
    <div class="kv" id="pfsum" style="margin-top:6px"><span>${g?R(g)+' г':''}</span><span>${g?`<b>${R(n.k)}</b> ккал · Б ${R1(n.p)} · Ж ${R1(n.f)} · У ${R1(n.c)}`:''}</span></div>
    <div class="rvb"><button class="btn rbig" data-pfsave="day">🍽 В дневник</button><div class="rvb2"><button class="btn s" data-pfsave="db">💾 Сохранить</button>${E.id?'<button class="btn s rdl" data-pfdel="1">🗑 Удалить</button>':''}</div>
    ${E.id?'<div class="mu" style="margin-top:8px;text-align:center">В рецепт: открой рецепт → «＋ Ингредиент» и найди этот продукт.</div>':''}</div>`) }
-function gramBtns(pc,net,g){ const btns=[]; if(pc){[1,2].forEach(n=>btns.push([pc*n,n===1?'1 шт':'2 шт']))} [50,100,150,200].forEach(n=>{ if(!pc||Math.abs(n-pc)>8&&Math.abs(n-2*pc)>8)btns.push([n,n+' г']) }); if(net&&(!pc||Math.abs(net-pc)>8))btns.push([net,'упаковка']);
-  return btns.map(([v,l])=>`<button class="pch${Math.abs((+g||0)-v)<1?' on':''}" data-pfg="${v}">${l}</button>`).join('') }
+function gramBtns(pc,net,g){ return eatList(pc,net).map(([v,l])=>`<button class="pch${Math.abs((+g||0)-v)<1?' on':''}" data-pfg="${v}">${l}</button>`).join('') }
 function syncCard(){ if(!P.edit)return null;
   const v=id=>($('#'+id)||{}).value||'';
-  const f={id:P.edit.id,n:v('pfn').trim(),brand:v('pfbr').trim(),k:+v('pfk')||0,p:+v('pfp')||0,f:+v('pff')||0,c:+v('pfc')||0,pc:+v('pfpc')||0,po:+v('pfg')||100,src:'custom'};
+  const f={id:P.edit.id,n:v('pfn').trim(),brand:v('pfbr').trim(),k:+v('pfk')||0,p:+v('pfp')||0,f:+v('pff')||0,c:+v('pfc')||0,pc:+v('pfpc')||0,net:+v('pfnet')||0,ing:v('pfing').trim(),po:+v('pfg')||100,src:'custom'};
   P.edit.g=v('pfg'); P.edit.meal=v('pfm')||P.edit.meal; return f }
 function liveSum(){ const f=syncCard(); if(!f)return; const g=+P.edit.g||0, n=KP.nutr(f,g); const e=$('#pfsum'); if(e)e.innerHTML=`<span>${g?R(g)+' г':''}</span><span>${g?`<b>${R(n.k)}</b> ккал · Б ${R1(n.p)} · Ж ${R1(n.f)} · У ${R1(n.c)}`:''}</span>`;
-  const b=$('#pfgb'); if(b)b.innerHTML=gramBtns(+f.pc||0,f.net,g) }
+  const b=$('#pfgb'); if(b)b.innerHTML=eatList(+f.pc||0,f.net).map(([v,l])=>`<button class="pch${Math.abs(g-v)<1?' on':''}" data-pfg="${v}">${l}</button>`).join('') }
 function saveCard(mode){ const f=syncCard(); if(!f||!f.n)return toast('Впиши название'); if(!(f.k||f.p||f.c))return toast('Впиши КБЖУ на 100 г');
   const row=upsert(Object.assign({},byId(f.id)||{},f,{po:f.pc||f.po||100})); if(!row)return;
   if(mode!=='day'){ closeSheet(); if(tab==='recipes'){ render.keep=true; render() } toast('✓ «'+row.n+'» в продуктах'); return }
@@ -101,5 +108,5 @@ function change(t){
   if(P.edit&&/^pf/.test(t.id)){ liveSum(); return true }
   return false }
 function labelOfTab(){ return P.sec==='products'?'Продукты':'Рецепты' }
-G.PROD={migrate,upsert,remove,list,byId,foodOf,tabHtml,view,pickerHtml,gramsHtml,openCard,useInVoice,click,change,labelOfTab,state:P};
+G.PROD={migrate,upsert,remove,list,byId,foodOf,tabHtml,view,pickerHtml,gramsHtml,eatList,eatHtml,openCard,useInVoice,click,change,labelOfTab,state:P};
 })(typeof window!=='undefined'?window:globalThis);
