@@ -67,7 +67,7 @@ video{width:100%;border-radius:12px;background:#000}
 .cd.oth,.cd.fut{opacity:.4}.cd.td b{color:#fff;background:var(--g);border-radius:50%;width:22px;font-weight:700}.cd.sel{background:var(--g2)}.cd.sel.td{background:var(--g2)}
 .cal i{display:inline-block;width:5px;height:5px;border-radius:50%;margin-top:1px}.cal i.ok{background:var(--g)}.cal i.lo{background:var(--F)}.cal i.hi{background:var(--red)}.cl{font-size:.65rem;text-align:center;margin-top:2px}.cl i{margin:0 2px 0 6px}
 .add.ad1{padding:1px 7px;margin-left:4px;font-size:.85rem;min-width:26px}.add.ad1.on{background:var(--g);color:#fff}
-.xi{display:grid;grid-template-columns:1fr 70px 26px;gap:6px;align-items:center;margin-top:3px;font-size:.84rem}.xi label,.dish .ck{display:flex!important;gap:6px;align-items:center;justify-content:flex-start;text-align:left;margin:0;font-size:.84rem;color:inherit}.dish input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}.dish #xn{font-size:.9rem;padding:6px 8px}.xi input[type=number]{padding:5px 6px}.dish select{padding:5px 6px;flex:1}.micctl{display:none;margin:6px 0;text-align:center}.micctl .row{gap:8px;margin-top:4px}.micctl [data-micnext]{font-size:1.1rem;padding:12px}.phb{display:block;text-align:center;margin:4px 0;color:var(--g);font-size:.86rem}.phimg{display:block;width:100%;max-height:190px;object-fit:contain;border-radius:10px;background:#18221d}.phocr{white-space:pre-wrap;font-size:.68rem;max-height:160px;overflow:auto;background:#fff;border-radius:8px;padding:6px}.phs{background:var(--g2);color:var(--tx)}/* ================= v1.21 — новый дизайн (герой с кольцом, стекло, плавающая панель, тёмная/светлая тема) ================= */
+.xi{display:grid;grid-template-columns:1fr 70px 26px;gap:6px;align-items:center;margin-top:3px;font-size:.84rem}.xi label,.dish .ck{display:flex!important;gap:6px;align-items:center;justify-content:flex-start;text-align:left;margin:0;font-size:.84rem;color:inherit}.dish input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}.dish #xn{font-size:.9rem;padding:6px 8px}.xi input[type=number]{padding:5px 6px}.dish select{padding:5px 6px;flex:1}.micctl{display:none;margin:6px 0;text-align:center}.micctl .row{gap:8px;margin-top:4px}.micctl [data-micnext]{font-size:1.1rem;padding:12px}.phb{display:block;text-align:center;margin:4px 0;color:var(--g);font-size:.86rem}.phimg{display:block;width:100%;max-height:140px;object-fit:contain;border-radius:10px;background:#18221d}.phocr{white-space:pre-wrap;font-size:.68rem;max-height:160px;overflow:auto;background:#fff;border-radius:8px;padding:6px}.phs{background:var(--g2);color:var(--tx)}/* ================= v1.21 — новый дизайн (герой с кольцом, стекло, плавающая панель, тёмная/светлая тема) ================= */
 :root{color-scheme:light dark;
  --bg:#f2f4f7;--card:#fff;--glass:rgba(255,255,255,.72);--tx:#0e1318;--mu:#7a8490;--sep:rgba(14,19,24,.07);--fill:#eef1f4;--track:#e8ecf0;
  --g:#10b384;--g2:rgba(16,179,132,.12);--gt:#0a8f69;--grad:linear-gradient(135deg,#19c793 0%,#0ea37f 50%,#0a7f86 100%);
@@ -257,6 +257,15 @@ details.dm>summary{flex-wrap:nowrap}details.dm>summary h2{font-size:.98rem;white
 .rvi{padding:4px 14px!important}.rvr{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--sep)}.rvr:first-child{border-top:0}.rvr .fe{width:32px;height:32px;font-size:1.05rem;flex:none}.rvn{flex:1}.rvg{font-weight:700;white-space:nowrap}
 .rvs{margin:0 0 6px;padding-left:22px;line-height:1.5}.rvs li{margin:0 0 6px}.rvb{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(180deg,transparent,var(--bg) 30%)}.rvb2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.rvb2 .btn{min-height:44px;box-shadow:none}
 .rdl{color:var(--red,#e5484d)!important}[hidden]{display:none!important}
+
+/* v1.23 продукты */
+.rseg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--fill);border-radius:16px;padding:4px;margin:0 0 12px}
+.rsg{border:0;border-radius:13px;min-height:40px;background:transparent;color:var(--tx);font:700 .92rem var(--font,inherit);cursor:pointer}
+.rsg i{font-style:normal;margin-left:6px;opacity:.55}
+.rsg.on{background:var(--card);box-shadow:var(--sh)}
+.rbtns2{grid-template-columns:1fr}
+.psrc{margin:0 0 10px}.psrc a{color:var(--g)}
+
 </style></head><body>
 <header><button id="prev" aria-label="Предыдущий день">‹</button><div class="d" id="dlabel"></div><button id="next" aria-label="Следующий день">›</button><span id="ver"></span></header>
 <main id="app"></main>
@@ -265,6 +274,6 @@ details.dm>summary{flex-wrap:nowrap}details.dm>summary h2{font-size:.98rem;white
 <div class="sheet" id="sheet"><div id="sbody"></div></div>
 <div class="sheet" id="sheet2"><div id="sbody2"></div></div>
 <div id="toast"></div>
-<script src="db.js"></script><script src="micro.js"></script><script src="micros.js"></script><script src="cook.js"></script><script src="dictate.js"></script><script src="menu.js"></script><script src="cdata/idx.js"></script><script src="cdata/bidx.js"></script><script src="parser.js"></script><script src="label.js"></script><script src="mic.js"></script><script src="rec.js"></script><script src="ai.js"></script><script src="nutri.js"></script><script src="rcp.js"></script><script src="app.js"></script>
+<script src="db.js"></script><script src="micro.js"></script><script src="micros.js"></script><script src="cook.js"></script><script src="dictate.js"></script><script src="menu.js"></script><script src="cdata/idx.js"></script><script src="cdata/bidx.js"></script><script src="parser.js"></script><script src="label.js"></script><script src="mic.js"></script><script src="rec.js"></script><script src="ai.js"></script><script src="nutri.js"></script><script src="rcp.js"></script><script src="prod.js"></script><script src="app.js"></script>
 <div id="micdbg" style="display:none;position:fixed;left:4px;right:4px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:99;background:#18221dd9;color:#cfe;font:10px/1.3 ui-monospace,monospace;padding:3px 6px;border-radius:6px;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
 </body></html>

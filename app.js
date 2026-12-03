@@ -1,9 +1,9 @@
 'use strict';
-const VER='1.22.3';
+const VER='1.23.0';
 const $=s=>document.querySelector(s), R=Math.round, esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEALS=['завтрак','обед','ужин','перекус'], MI={завтрак:'🍳',обед:'🍲',ужин:'🍽️',перекус:'🍎'};
 const KEY='kbju.v1';
-let S=load(); function load(){ try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.days){const x=Object.assign(def(),s); if(x.set)delete x.set.auto; return x}}catch(e){} return def() }
+let S=load(); function load(){ try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.days){const x=Object.assign(def(),s); if(x.set)delete x.set.auto; (x.custom||[]).forEach(c=>{ if(!c.id)c.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7) }); return x}}catch(e){} return def() }
 function def(){ return {days:{},water:{},recipes:[],custom:[],used:{},goals:{k:2200,p:140,f:70,c:240,w:2000},prof:{sex:'m',w:80,h:180,a:35,act:1.375,goal:'keep'},set:{water:true},v:1} }
 function save(){ localStorage.setItem(KEY,JSON.stringify(S)) }
 const dk=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -17,7 +17,7 @@ const fmtD=k=>{const d=pd(k),t=dk();const s=d.toLocaleDateString('ru-RU',{day:'n
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
 // ---------- индекс поиска ----------
 let IX=null; function index(){ if(!IX){ const rec=S.recipes.map(r=>Object.assign(recipeNut(r),{n:r.name,s:r.syn||[],rid:r.id,po:R(ryOf(r)/Math.max(1,r.servings)),src:'recipe'}));
-  const cus=S.custom.map(c=>Object.assign({},c,{used:S.used[c.n]})); const foods=self.FOODS.map(f=>S.used[f.n]?Object.assign({},f,{used:S.used[f.n]}):f);
+  const cus=S.custom.map(c=>Object.assign({},c,{used:S.used[c.n],own:1,s:(c.s||[]).concat([c.brand,c.flavor].filter(Boolean))})); const foods=self.FOODS.map(f=>S.used[f.n]?Object.assign({},f,{used:S.used[f.n]}):f);
   IX=KP.makeIndex(foods.concat(cus),rec) } return IX }
 function dirty(){IX=null}
 // ---------- речь ----------
@@ -120,7 +120,7 @@ function tipsHtml(L,g){ const a=lastAdv.micro; if(!a||!L.length)return ''; const
   return `<div class="tips"><div class="tph">🧪 Добрать витамины и минералы <span class="mu">· тап — добавить</span></div>${best&&best[1]>=3?`<div class="tpb">⭐ ${esc(best[0])} закрывает сразу ${best[1]} ${best[1]%10>=2&&best[1]%10<=4&&(best[1]%100<12||best[1]%100>14)?'дефицита':'дефицитов'}</div>`:''}`+
    tl.map(x=>`<div class="tp" data-tk="${x.k}"><b>${SHORT[x.k]||esc(x.n)} ${R(x.pct)}%</b> — ${x.foods.map(f=>`<button class="tpf" data-tipadd="${esc(f.n)}|${R(f.g)}">${best&&best[1]>=3&&f.n===best[0]?'⭐':''}${esc(f.n)} ${MICROS.portTxt(f.f,f.g)} <i>+${R(f.cv)}%</i></button>`).join(', ')}</div>`).join('')+`</div>` }
 let lastAdv={};
-function render(){ $('#dlabel').textContent=tab==='diary'||(tab==='stats'&&statMode==='day')?fmtD(cur):({menu:'Меню на неделю',stats:'Статистика',recipes:'Рецепты',goals:'Цели',more:'Ещё'})[tab];
+function render(){ $('#dlabel').textContent=tab==='diary'||(tab==='stats'&&statMode==='day')?fmtD(cur):({menu:'Меню на неделю',stats:'Статистика',recipes:typeof PROD!=='undefined'?PROD.labelOfTab():'Рецепты',goals:'Цели',more:'Ещё'})[tab];
   $('#prev').style.visibility=$('#next').style.visibility=(tab==='diary'||tab==='stats')?'visible':'hidden';
   $('#nav').innerHTML=[['diary','📒','Дневник'],['menu','🍽','Меню'],['stats','📊','Статистика'],['recipes','🍲','Рецепты'],['goals','🎯','Цели'],['more','⚙️','Ещё']].map(([k,i,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${NAVI[k]||''}<b>${i}</b>${n}</button>`).join('');
   document.body.classList.toggle('notab',tab!=='diary'); // v1.21.1: прокрутка сохраняется при любом обновлении той же вкладки (вода, +, удаление, граммы); наверх — только при смене вкладки
@@ -311,7 +311,7 @@ function menuClick(d,t){
 function menuChange(t){ if(!S.menu)return false; const o=Object.assign({},mopt());
   if(t.dataset.mex){ o.excl=MEXCL.filter(e=>document.querySelector(`[data-mex="${e}"]`).checked) } else if(t.id==='msimple'){ o.simple=t.checked } else if(t.id==='mmeals'){ o.meals=+t.value } else return false;
   S.set.m_set=true; mGen(o); render.keep=true; render(); toast('Меню пересоставлено'); return true }
-function vRecipes(){ return RCP.view() }
+function vRecipes(){ return PROD.tabHtml() }
 function mifflin(p){ const b=10*p.w+6.25*p.h-5*p.a+(p.sex==='m'?5:-161), tdee=b*p.act, k=tdee*(p.goal==='lose'?.82:p.goal==='gain'?1.1:1);
   const pr=p.w*(p.goal==='lose'?2:p.goal==='gain'?1.8:1.6), f=p.w*(p.goal==='lose'?.8:1), c=Math.max(50,(k-pr*4-f*9)/4); return {bmr:b,tdee,k:R(k/10)*10,p:R(pr),f:R(f),c:R(c)} }
 function vGoals(){ const g=S.goals,p=S.prof,m=mifflin(p);
@@ -341,12 +341,12 @@ function renderVoice(){ const rm=V.mode==='recipe', ex=rm?'500 г риса, 400 
   ${kb?`<div class="hint kbdh"><span class="ki">🎤</span><span>Диктуй <b>кнопкой микрофона на клавиатуре</b> — потом «Разобрать». <button class="lnk" data-srretry="1">Микрофон приложения</button></span></div>`
    :`<div class="voice"><button class="mic" id="mic" data-mict="vt" data-mica="parse" aria-label="Микрофон">${SVG_MIC}</button><div class="mst" id="mst">${mode==='kbd'?'Нажми 🎤 на клавиатуре и диктуй':'Нажми и говори — остановлю сам после паузы'}</div></div>`}
   <div class="card composer"><textarea id="vt" class="${kb?'big':''}" placeholder="${ex}"></textarea>
-   <div class="ctools">${rm?'':`<label class="tool phb" aria-label="Фото еды или этикетки">${SVG_CAM}<input type="file" id="phin" accept="image/*" hidden></label><select id="vmeal" aria-label="Приём пищи"><option value="">Авто: ${cur===dk()?KP.defaultMeal():'обед'}</option>${MEALS.map(m=>`<option ${V.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<button class="btn" id="vparse">Разобрать</button></div></div>
-  <div id="vrec">${rm?'':RCP.pickerHtml()}</div><div id="vres" style="margin-top:12px"></div>`); }
+   <div class="ctools">${rm?'':`<label class="tool phb" aria-label="Фото продукта или этикетки">${SVG_CAM}<input type="file" id="phin" accept="image/*" hidden></label><select id="vmeal" aria-label="Приём пищи"><option value="">Авто: ${cur===dk()?KP.defaultMeal():'обед'}</option>${MEALS.map(m=>`<option ${V.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<button class="btn" id="vparse">Разобрать</button></div></div>
+  <div id="vrec">${rm?'':RCP.pickerHtml()}</div><div id="vprod">${rm?'':PROD.pickerHtml()}</div><div id="vres" style="margin-top:12px"></div>`); }
 function renderItems(){ const el=$('#vres'); if(!el)return; if(!V.items.length){el.innerHTML='';return} const rm=V.mode==='recipe'; V.items.forEach(warnOf);
   const t=tot(V.items.filter(i=>i.food));
   el.innerHTML=V.items.map((it,i)=>`<div class="pi"><div class="top"><span class="fe">${it.food?foodEmoji(it.food.n):'❓'}</span><button class="nm ${it.food?'':'bad'}" data-pick="${i}">${it.food?esc(it.food.n):'❓ «'+esc(it.text)+'» — не нашлось'}${it.ai?'<span class="aitag" title="разобрано ИИ">ИИ</span>':''} <span class="mu">▾</span></button><b>${it.food?R(it.k)+' ккал':''}</b></div>
-   <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>${rm?'':RCP.porcHtml(it,i)}
+   <div class="ctl">${rm?'<span></span>':`<select data-imeal="${i}">${MEALS.map(m=>`<option ${it.meal===m?'selected':''}>${m}</option>`).join('')}</select>`}<div class="row">${it.por&&it.food?'<span class="mu">порция</span>':''}<input type="number" inputmode="decimal" data-ig="${i}" value="${R(it.g)}"><span class="mu">${uL(it)}</span></div>${rm?'<span></span>':`<button class="btn sp sm iadd" data-iadd="${i}" ${it.food?'':'disabled'}>＋ Добавить</button>`}<button class="x" data-idel="${i}" aria-label="Удалить">✕</button></div>${rm?'':RCP.porcHtml(it,i)}${rm?'':PROD.gramsHtml(it,i)}
    ${it.food?`<div class="mu" style="margin-top:4px">${chips(it)} <span>«${esc(it.raw)}»</span></div>`:''}${it.note?`<div class="mu inote">🍽 ${esc(it.note)}</div>`:''}${it.fix&&it.fix.length?`<div class="mu ifix">✏️ исправлено: ${esc(it.fix.join(', '))}</div>`:''}<div class="iwarn"${it.warn?'':' hidden'}>${esc(it.warn||'')}</div>
    ${!it.food?`<div class="cands"><span class="mu">${it.cands&&it.cands.length?'Похожее: ':'В базе нет. '}</span>${(it.cands||[]).map((c,j)=>`<button class="chip" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">найти / добавить…</button></div>`:''}
    ${it.unsure&&it.cands&&it.cands.length>1?`<div class="cands"><span class="mu">Точно? </span>${it.cands.map((c,j)=>`<button class="chip${j===0?' on':''}" data-cand="${i}:${j}">${esc(c.n)}</button>`).join('')}<button class="chip" data-pick="${i}">другое…</button></div>`:''}</div>`).join('')+
@@ -441,7 +441,7 @@ let PK=null; // {cb, q}
 function openPicker(q,cb,alts){ PK={cb}; sheet(`<div class="sh"><h2>Выбор продукта</h2><button class="x" data-close2="1">✕</button></div><div class="row"><input id="pq" placeholder="Поиск: творог, борщ, сырники…" value="${esc(q||'')}">${micBtn('pq','search')}<button class="btn s" data-scan="1" title="Штрихкод">▥</button></div>
   <div class="row" style="margin-top:6px"><button class="btn s sm" data-off="1">🌐 Open Food Facts</button><button class="btn s sm" data-custom="1">＋ Свой продукт</button></div><div id="pres"></div>`,2);
   showRes(alts&&alts.length&&!q?alts:null); if(!alts||!alts.length||q)showRes() }
-function resHtml(list){ return list.map((f,i)=>`<div class="res" data-pf="${i}"><div class="n"><div>${esc(f.n)}${f.src==='off'||f.src==='offru'?' <span class="mu">OFF</span>':f.src==='recipe'?' <span class="mu">рецепт</span>':''}</div><div class="mu">${chips(f)}${f.pc?' · 1 шт ≈ '+f.pc+' г':''}</div></div><b>${R(f.k)}</b><span class="mu">/100 г</span><button class="inf" data-pinfo="${i}" aria-label="Состав">ⓘ</button></div>`).join('')||'<div class="empty">Ничего не найдено. Попробуй Open Food Facts или добавь свой продукт.</div>' }
+function resHtml(list){ return list.map((f,i)=>`<div class="res" data-pf="${i}"><div class="n"><div>${esc(f.n)}${f.own||f.src==='custom'||f.src==='photo'?' <span class="mu" style="white-space:nowrap">мой продукт</span>':f.src==='off'||f.src==='offru'?' <span class="mu">OFF</span>':f.src==='recipe'?' <span class="mu">рецепт</span>':''}</div><div class="mu">${chips(f)}${f.pc?' · 1 шт ≈ '+f.pc+' г':''}</div></div><b>${R(f.k)}</b><span class="mu">/100 г</span><button class="inf" data-pinfo="${i}" aria-label="Состав">ⓘ</button></div>`).join('')||'<div class="empty">Ничего не найдено. Попробуй Open Food Facts или добавь свой продукт.</div>' }
 let PR=[]; function showRes(list){ const q=($('#pq')||{}).value||''; PR=list||(q.trim()?KP.search(index(),q,25).map(x=>x.food):[]); $('#pres').innerHTML=resHtml(PR) }
 function offMap(p){ const n=p.nutriments||{}, k=n['energy-kcal_100g']!=null?n['energy-kcal_100g']:(n.energy_100g||n['energy-kj_100g']||0)/4.184, br=Array.isArray(p.brands)?p.brands[0]:p.brands;
   const OM={A:['vitamin-a',1e6],D:['vitamin-d',1e6],E:['vitamin-e',1e3],K:['vitamin-k',1e6],C:['vitamin-c',1e3],B1:['vitamin-b1',1e6],B2:['vitamin-b2',1e6],B3:['vitamin-pp',1e3],B5:['pantothenic-acid',1e3],B6:['vitamin-b6',1e6],B7:['biotin',1e6],B9:['vitamin-b9',1e6],B12:['vitamin-b12',1e6],Ch:['choline',1e3],Ca:['calcium',1e3],P:['phosphorus',1e3],Mg:['magnesium',1e3],K_:['potassium',1e3],Na:['sodium',1e3],Fe:['iron',1e3],Zn:['zinc',1e3],Cu:['copper',1e6],Mn:['manganese',1e6],Se:['selenium',1e6],I:['iodine',1e6],Cr:['chromium',1e6],Fib:['fiber',1],Sug:['sugars',1],Chol:['cholesterol',1e3],O3:['omega-3-fat',1e3]};
@@ -471,7 +471,7 @@ async function scan(){ const box=$('#pres'); box.innerHTML='<video id="cam" play
 function customForm(){ $('#pres').innerHTML=`<div class="card" style="margin-top:8px"><label>Название</label><input id="cn" value="${esc($('#pq').value)}"><div class="g4"><div><label>Ккал/100</label><input id="ck" type="number" inputmode="decimal"></div><div><label>Б</label><input id="cp" type="number" inputmode="decimal"></div><div><label>Ж</label><input id="cf" type="number" inputmode="decimal"></div><div><label>У</label><input id="cc" type="number" inputmode="decimal"></div></div><label>Порция, г</label><input id="cpo" type="number" inputmode="numeric" value="100"><button class="btn w" style="margin-top:8px" data-csave="1">Сохранить продукт</button></div>` }
 function pickFood(f){ if(f.src==='off'&&!S.custom.some(c=>c.n===f.n)){S.custom.push(f);save();dirty()} scanStop&&scanStop(); closeSheet(2); PK&&PK.cb(f) }
 
-// ---------- 📷 Продукт по фото: штрихкод → Open Food Facts, иначе чтение этикетки (Tesseract), иначе поиск блюда по названию ----------
+// ---------- 📷 Продукт по фото: ИИ на сервере (бренд + поиск + OFF), иначе штрихкод/этикетка ----------
 let PH=null;
 const loadJS=(src,ok)=>ok()?Promise.resolve():new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s) });
 function phCanvas(url,max){ return new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>{ const sc=Math.min(1,max/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=R(im.width*sc); c.height=R(im.height*sc); c.getContext('2d').drawImage(im,0,0,c.width,c.height); res(c) }; im.onerror=rej; im.src=url }) }
@@ -484,56 +484,84 @@ async function phOCR(cv,prog){ phOCR.prog=prog;
   if(!phOCR.w)phOCR.w=Tesseract.createWorker('rus',1,{logger:m=>{ if(m.status==='recognizing text'&&phOCR.prog)phOCR.prog(m.progress) }}).catch(e=>{ phOCR.w=null; throw e });
   const w=await phOCR.w, r=await w.recognize(cv,{rotateAuto:true}); return r.data.text||'' }
 function phSt(t){ PH.st=t; const e=$('#phst'); if(e)e.textContent=(PH.busy?'⏳ ':'')+t; else photoRender() }
-function phFill(f,src){ Object.assign(PH,{name:f.n,k:R(f.k),p:+(+f.p).toFixed(1),f:+(+f.f).toFixed(1),c:+(+f.c).toFixed(1),food:f,src,busy:false,st:'Нашёл: '+src+'. Проверь граммы и приём пищи.'});
-  if(!PH.g)PH.g=f.pc&&f.pc<=600?R(f.pc):f.po&&f.po<=600?R(f.po):PH.net&&PH.net<=600?PH.net:100; photoRender() }
+function phDefaultG(P){ const pc=+P.pc||0, net=+P.net||0; return pc&&pc<=600?R(pc):net&&net<=200?net:100 }
+function phFill(f,src){ Object.assign(PH,{name:f.n,brand:f.brand||'',k:R(f.k),p:+(+f.p).toFixed(1),f:+(+f.f).toFixed(1),c:+(+f.c).toFixed(1),food:f,src,srcLabel:src,urlSrc:f.url||'',pc:f.pc||PH.pc||'',net:f.net||PH.net||'',busy:false,st:'Нашёл: '+src+'. Проверь цифры и укажи, сколько съел.'});
+  if(!PH.g)PH.g=phDefaultG(PH); photoRender() }
+function phFromAI(x,code){
+  const num=v=>v==null||v===''?'':v;
+  Object.assign(PH,{name:x.name||'',brand:x.brand||'',flavor:x.flavor||'',k:num(x.kcal100),p:num(x.p100),f:num(x.f100),c:num(x.c100),
+    net:x.net_g||PH.net||'',pc:x.piece_g||'',urlSrc:x.url||'',srcLabel:x.source_label||x.source||'',src:x.source||'',aliases:x.aliases||[],
+    code:x.barcode||code||PH.code,warn:x.note||'',busy:false});
+  PH.g=phDefaultG(PH);
+  PH.st=(PH.srcLabel?('Нашёл: '+PH.srcLabel+'. '):'')+'Проверь цифры и укажи, сколько съел — или сохрани только в «Продукты».';
+}
 async function photoStart(file){ const meal=($('#vmeal')&&$('#vmeal').value)||V.meal||(cur===dk()?KP.defaultMeal():'обед'), url=URL.createObjectURL(file);
   if(PH&&PH.url)URL.revokeObjectURL(PH.url);
-  PH={url,st:'Ищу штрихкод…',name:'',k:'',p:'',f:'',c:'',g:'',meal,warn:'',names:[],busy:true,sug:[]}; photoRender(); const me=PH;
+  PH={url,st:'Распознаю продукт…',name:'',brand:'',k:'',p:'',f:'',c:'',g:'',pc:'',net:'',meal,warn:'',names:[],busy:true,sug:[],urlSrc:'',srcLabel:'',aliases:[]}; photoRender(); const me=PH;
   let cv; try{ cv=await phCanvas(url,1800) }catch(e){ PH.busy=false; phSt('Не удалось открыть фото'); return }
-  const code=await phBarcode(cv,url); if(PH!==me)return;
-  if(code){ PH.code=code; const own=S.custom.find(c=>c.code===code); if(own){ phFill(own,'твой продукт, штрихкод '+code); return }
-    phSt('Штрихкод '+code+', ищу в Open Food Facts…'); const f=await tmo(offCode(code).catch(()=>null),8000); if(PH!==me)return; if(f&&f.k){ phFill(f,'Open Food Facts, штрихкод '+code); return } }
+  const code=await tmo(phBarcode(cv,url),2500); if(PH!==me)return;
+  if(code){ PH.code=code; const own=S.custom.find(c=>c.code===code); if(own){ phFill(own,'твой продукт, штрихкод '+code); return } }
+  const online=navigator.onLine!==false&&typeof AIP!=='undefined'&&AIP.product&&!window.__KBJU_NOAI&&!S.set.aiOff;
+  if(online){
+    try{ phSt('Ищу продукт в интернете…');
+      const small=await phCanvas(url,1600), img=small.toDataURL('image/jpeg',.85);
+      const j=await AIP.product([img],{hint:'',barcode:code||''}); if(PH!==me)return;
+      phFromAI(j.product||{},code); photoRender(); return }
+    catch(e){ if(PH!==me)return; phSt('Не получилось найти в интернете, читаю этикетку на фото…') } }
+  if(code){ phSt('Штрихкод '+code+', ищу в Open Food Facts…'); const f=await tmo(offCode(code).catch(()=>null),8000); if(PH!==me)return; if(f&&f.k){ phFill(f,'Open Food Facts, штрихкод '+code); return } }
   phSt('Читаю этикетку… Первый раз загружается распознавание текста, это может занять до минуты.');
   try{ const text=await phOCR(cv,p=>{ if(PH===me)phSt('Читаю этикетку… '+R(p*100)+'%') }); if(PH!==me)return; const r=LBL.parse(text); PH.ocr=text; PH.names=r.names; PH.net=r.net;
-    if(r.found>=2&&(r.k!=null||r.p!=null)){ Object.assign(PH,{k:r.k==null?'':R(r.k),p:r.p==null?'':r.p,f:r.f==null?'':r.f,c:r.c==null?'':r.c,warn:r.warn,src:'этикетка'}); PH.g=r.net&&r.net<=600?r.net:100;
+    if(r.found>=2&&(r.k!=null||r.p!=null)){ Object.assign(PH,{k:r.k==null?'':R(r.k),p:r.p==null?'':r.p,f:r.f==null?'':r.f,c:r.c==null?'':r.c,warn:r.warn,src:'этикетка',srcLabel:'этикетка на фото'}); PH.g=phDefaultG(PH);
       PH.st='Цифры с этикетки (на 100 г). Сверь с упаковкой, впиши название и сколько съел.' }
-    else PH.st='КБЖУ на фото не нашёл. Если это блюдо, напиши или скажи его название, и я возьму КБЖУ из базы. Если упаковка, впиши цифры с этикетки или сфотографируй её ближе.' }
-  catch(e){ if(PH!==me)return; PH.st='Распознавание текста не загрузилось (нужен интернет). Впиши название или цифры вручную.' }
+    else PH.st='КБЖУ на фото не нашёл. Если это блюдо, напиши название — подскажу из базы. Если упаковка, впиши цифры или сфотографируй этикетку ближе.' }
+  catch(e){ if(PH!==me)return; PH.st='Распознавание не загрузилось (нужен интернет). Впиши название или цифры вручную.' }
   PH.busy=false; photoRender() }
 function phTot(){ const g=+PH.g||0, f={k:+PH.k||0,p:+PH.p||0,f:+PH.f||0,c:+PH.c||0}; if(!f.k)f.k=R(f.p*4+f.f*9+f.c*4); return {f,g,n:KP.nutr(f,g)} }
-function phSumHtml(){ const x=phTot(); return x.g&&(x.f.k||x.f.p||x.f.c)?`<div class="kv"><span>${R(x.g)} г</span><span><b>${R(x.n.k)}</b> ккал · ${chips(x.n)}</span></div>`:'<div class="mu">Впиши КБЖУ на 100 г и граммы</div>' }
+function phSumHtml(){ const x=phTot(); return x.g&&(x.f.k||x.f.p||x.f.c)?`<div class="kv"><span>${R(x.g)} г</span><span><b>${R(x.n.k)}</b> ккал · ${chips(x.n)}</span></div>`:'<div class="mu">Впиши КБЖУ на 100 г и граммы, если добавляешь в дневник</div>' }
 function phSugHtml(){ return (PH.sug||[]).map((f,i)=>`<button class="chip phs" data-phsug="${i}">${esc(f.n)} <span class="mu">${R(f.k)} ккал</span></button>`).join('') }
 function phSuggest(){ const q=(PH.name||'').trim(); PH.sug=q.length>=2?KP.search(index(),q,6).map(x=>x.food):[]; const e=$('#phsug'); if(e)e.innerHTML=phSugHtml() }
+function phGramBtns(){ const P=PH, pc=+P.pc||0, net=+P.net||0, g=+P.g||0, btns=[];
+  if(pc){ [1,2].forEach(n=>btns.push([pc*n,n===1?'1 шт':'2 шт'])) }
+  [50,100,150,200].forEach(n=>{ if(!pc||Math.abs(n-pc)>8&&Math.abs(n-2*pc)>8)btns.push([n,n+' г']) });
+  if(net&&(!pc||Math.abs(net-pc)>8))btns.push([net,'упаковка']);
+  return `<div class="porc">${btns.map(([v,l])=>`<button class="pch${Math.abs(g-v)<1?' on':''}" data-phg="${v}">${l}</button>`).join('')}</div>` }
 function photoRender(){ if(!PH)return; const P=PH, inp=(id,v,l)=>`<div><label>${l}</label><input id="${id}" type="number" inputmode="decimal" value="${esc(v)}"></div>`;
+  const src=P.srcLabel||P.src||'';
   sheet(`<div class="sh"><h2>📷 Продукт по фото</h2><button class="x" data-phclose="1">✕</button></div>
   <img class="phimg" src="${P.url}" alt=""><div class="mu" id="phst" style="margin:4px 0">${P.busy?'⏳ ':''}${esc(P.st)}</div>
-  <label>Название</label><div class="row"><input id="phn" value="${esc(P.name)}" placeholder="например: сырок творожный, пельмени, борщ">${micBtn('phn','phsearch')}</div>
-  ${P.names.length&&!P.name?`<div class="cands"><span class="mu">С упаковки: </span>${P.names.map((n,i)=>`<button class="chip" data-phname="${i}">${esc(n)}</button>`).join('')}</div>`:''}
+  <label>Название</label><div class="row"><input id="phn" value="${esc(P.name)}" placeholder="например: сырок Б.Ю. Александров ваниль">${micBtn('phn','phsearch')}</div>
+  ${P.names&&P.names.length&&!P.name?`<div class="cands"><span class="mu">С упаковки: </span>${P.names.map((n,i)=>`<button class="chip" data-phname="${i}">${esc(n)}</button>`).join('')}</div>`:''}
   <div class="cands" id="phsug">${phSugHtml()}</div>
-  <div class="mu" style="margin-top:4px">На 100 г${P.src?' · '+esc(P.src):''}</div><div class="g4">${inp('phk',P.k,'Ккал')}${inp('php',P.p,'Б')}${inp('phf',P.f,'Ж')}${inp('phc',P.c,'У')}</div>
+  <div class="g2"><div><label>Бренд</label><input id="phbr" value="${esc(P.brand||'')}" placeholder="если есть"></div><div><label>1 шт, г</label><input id="phpc" type="number" inputmode="numeric" value="${esc(P.pc||'')}" placeholder="сырок, батончик…"></div></div>
+  ${src||P.urlSrc?`<div class="mu psrc" style="margin-top:6px">${esc(src)}${P.urlSrc?` · <a href="${esc(P.urlSrc)}" target="_blank" rel="noopener">источник</a>`:''}${P.code?' · штрихкод '+esc(P.code):''}</div>`:''}
+  <div class="mu" style="margin-top:4px">На 100 г</div><div class="g4">${inp('phk',P.k,'Ккал')}${inp('php',P.p,'Б')}${inp('phf',P.f,'Ж')}${inp('phc',P.c,'У')}</div>
   ${P.warn?`<div class="hint">⚠️ ${esc(P.warn)}</div>`:''}
   <div class="g2"><div><label>Съел, г</label><input id="phg" type="number" inputmode="numeric" value="${esc(P.g)}"></div><div><label>Куда записать</label><select id="phm">${MEALS.map(m=>`<option ${P.meal===m?'selected':''}>${m}</option>`).join('')}</select></div></div>
-  ${P.net&&P.net!=P.g?`<div class="cands"><button class="chip" data-phg="${P.net}">вся упаковка ${P.net} г</button></div>`:''}
+  ${phGramBtns()}
   <div id="phsum" style="margin-top:4px">${phSumHtml()}</div>
-  <button class="btn w" style="margin-top:6px" data-phsave="1">✅ В базу и в дневник${cur!==dk()?' ('+esc(fmtD(cur))+')':''}</button>
-  <div class="mu" style="margin-top:4px">Продукт сохранится в твою базу, потом его можно просто назвать голосом.</div>
-  ${P.ocr?`<details class="mu" style="margin-top:6px"><summary>Распознанный текст</summary><pre class="phocr">${esc(P.ocr)}</pre></details>`:''}`,2) }
-function phSync(){ if(!PH)return; const v=id=>{ const e=$('#'+id); return e?e.value:'' }; Object.assign(PH,{name:v('phn'),k:v('phk'),p:v('php'),f:v('phf'),c:v('phc'),g:v('phg'),meal:v('phm')||PH.meal}) }
-function photoSave(){ phSync(); const P=PH, n=P.name.trim(), x=phTot(); if(!n)return toast('Впиши название');
-  if(!x.f.k)return toast('Впиши КБЖУ на 100 г'); if(!x.g)return toast('Сколько грамм съел?');
-  const base=P.food, same=base&&base.n===n&&R(base.k)===R(x.f.k)&&R(base.p)===R(x.f.p)&&R(base.f)===R(x.f.f)&&R(base.c)===R(x.f.c), inDB=same&&base.src!=='off';
-  const f={n,k:R(x.f.k),p:x.f.p,f:x.f.f,c:x.f.c,po:R(x.g),src:'photo',cat:base&&base.cat||'',m:same&&base.m?base.m:undefined,code:P.code||undefined};
-  let saved=false; if(!inDB){ const i=S.custom.findIndex(c=>c.n.toLowerCase()===n.toLowerCase()); if(i>=0)S.custom[i]=Object.assign({},S.custom[i],f); else S.custom.push(f); saved=true }
-  (S.days[cur]=day(cur).slice()).push({id:uid(),meal:P.meal,name:n,g:R(x.g),k:x.n.k,p:x.n.p,f:x.n.f,c:x.n.c,k100:f.k,p100:f.p,f100:f.f,c100:f.c,cat:f.cat,src:'photo',m100:f.m});
+  <div class="rsrow" style="margin-top:10px"><button class="btn rbig" data-phsave="day">🍽 В дневник и в продукты</button></div><button class="btn s w" style="margin-top:8px" data-phsave="db">💾 Только в «Продукты»</button>
+  <div class="mu" style="margin-top:4px">Потом продукт можно назвать голосом или добавить в рецепт из раздела «Продукты».</div>
+  ${P.ocr?`<details class="mu" style="margin-top:6px"><summary>Распознанный текст</summary><pre class="phocr">${esc(P.ocr)}</pre></details>`:''}</div>`,2) }
+function phSync(){ if(!PH)return; const v=id=>{ const e=$('#'+id); return e?e.value:'' }; Object.assign(PH,{name:v('phn'),brand:v('phbr'),k:v('phk'),p:v('php'),f:v('phf'),c:v('phc'),g:v('phg'),pc:v('phpc'),meal:v('phm')||PH.meal}) }
+function photoSave(mode){ phSync(); const P=PH, n=P.name.trim(), x=phTot(); if(!n)return toast('Впиши название');
+  if(!x.f.k && !(x.f.p||x.f.c))return toast('Впиши КБЖУ на 100 г');
+  if(mode!=='db'&&!x.g)return toast('Сколько грамм съел?');
+  const f={n,k:R(x.f.k||(x.f.p*4+x.f.f*9+x.f.c*4)),p:x.f.p,f:x.f.f,c:x.f.c,po:R(x.g||P.pc||P.net||100),pc:+P.pc||undefined,net:+P.net||undefined,
+    brand:(P.brand||'').trim()||undefined,url:P.urlSrc||undefined,code:P.code||undefined,src:P.src||'photo',srcLabel:P.srcLabel||undefined,s:P.aliases||[],cat:P.food&&P.food.cat||'',m:P.food&&P.food.m};
+  const saved=PROD.upsert(f);
+  if(mode==='db'){ URL.revokeObjectURL(P.url); PH=null; closeSheet(2); closeSheet(); PROD.state.sec='products'; tab='recipes'; render(); toast('✓ «'+n+'» в продуктах'); return }
+  const row=saved||f, g=R(x.g), nu=KP.nutr(row,g);
+  (S.days[cur]=day(cur).slice()).push({id:uid(),meal:P.meal,name:n,g,k:nu.k,p:nu.p,f:nu.f,c:nu.c,k100:row.k,p100:row.p,f100:row.f,c100:row.c,cat:row.cat||'',src:'photo',m100:row.m});
   S.used[n]=(S.used[n]||0)+1; save(); dirty(); URL.revokeObjectURL(P.url); PH=null; closeSheet(2); closeSheet(); tab='diary'; render();
-  toast(`${n} ${R(x.g)} г, ${R(x.n.k)} ккал → ${P.meal}`+(saved?' · сохранено в базу':'')) }
+  toast(`${n} ${g} г, ${R(nu.k)} ккал → ${P.meal} · в продуктах`) }
 function photoClick(d){ if(!PH)return false;
   if(d.phclose){ URL.revokeObjectURL(PH.url); PH=null; closeSheet(2); return true }
   if(d.phname!=null){ phSync(); PH.name=PH.names[+d.phname]||''; photoRender(); phSuggest(); return true }
-  if(d.phsug!=null){ phSync(); const f=PH.sug[+d.phsug]; if(f){ PH.g=''; phFill(f,f.src==='recipe'?'твой рецепт':'база приложения'); PH.sug=[]; photoRender() } return true }
+  if(d.phsug!=null){ phSync(); const f=PH.sug[+d.phsug]; if(f){ PH.g=''; phFill(f,f.src==='recipe'?'твой рецепт':f.own?'твой продукт':'база приложения'); PH.sug=[]; photoRender() } return true }
   if(d.phg){ phSync(); PH.g=+d.phg; photoRender(); return true }
-  if(d.phsave){ photoSave(); return true } return false }
-function photoInput(t){ if(!PH||!/^ph[nkpfcgm]$/.test(t.id))return false; phSync(); if(t.id==='phn'){ PH.food=null; PH.src=PH.src==='этикетка'?PH.src:''; clearTimeout(phSuggest.t); phSuggest.t=setTimeout(phSuggest,150) } const e=$('#phsum'); if(e)e.innerHTML=phSumHtml(); return true }
+  if(d.phsave){ photoSave(d.phsave); return true } return false }
+function photoInput(t){ if(!PH||!/^ph(n|br|k|p|f|c|g|pc|m)$/.test(t.id))return false; phSync(); if(t.id==='phn'){ PH.food=null; clearTimeout(phSuggest.t); phSuggest.t=setTimeout(phSuggest,150) } const e=$('#phsum'); if(e)e.innerHTML=phSumHtml(); if(t.id==='phg'||t.id==='phpc'){ const box=document.querySelector('#sbody2 .porc'); if(box)box.outerHTML=phGramBtns() } return true }
+
 // ---------- рецепт ----------
 let RE=null;
 function openRecipe(r){ if(r)RE=JSON.parse(JSON.stringify(r)); if(!RE)RE={id:uid(),name:'',ings:[],yield:0,servings:1,_new:true}; const n=recipeNut(RE), raw=RE.ings.reduce((a,i)=>a+i.g,0);
@@ -591,7 +619,7 @@ function addEntry(f,g,meal){ const n=KP.nutr(f,g); (S.days[cur]=day(cur).slice()
 document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); if(mr){openMicro(mr.dataset.mic);return}
   const t=e.target.closest('button,[data-edit],[data-pf],.sheet'); if(!t)return; const d=t.dataset;
   if(t.classList.contains('sheet')){ if(e.target===t)closeSheet(t.id==='sheet2'?2:1); return }
-  if(photoClick(d))return; if(RCP.click(d,t))return; if(dictClick(d,t))return; if(tab==='menu'&&menuClick(d,t))return;
+  if(photoClick(d))return; if(PROD.click(d,t))return; if(RCP.click(d,t))return; if(dictClick(d,t))return; if(tab==='menu'&&menuClick(d,t))return;
   if(tab==='diary'&&calClick(d))return;
   if(d.tab){tab=d.tab;render();return} if(d.sm){statMode=d.sm;render();return}
   if(t.id==='prev'||t.id==='next'){cur=addD(cur,t.id==='prev'?-1:1);render();return}
@@ -638,6 +666,7 @@ document.addEventListener('click',e=>{ const mr=e.target.closest('[data-mic]'); 
 function readProf(){ const p=S.prof; p.sex=$('#cs').value; p.a=+$('#ca').value||p.a; p.w=+$('#cw').value||p.w; p.h=+$('#ch').value||p.h; p.act=+$('#cact').value; p.goal=$('#cg').value }
 document.addEventListener('input',e=>{ const t=e.target,d=t.dataset;
   if(photoInput(t))return;
+  if(typeof PROD!=='undefined'&&(t.id==='pfq'||(PROD.state.edit&&/^pf/.test(t.id)))){ PROD.change(t); return }
   if(V&&V.dish&&(d.xg!=null||t.id==='xeat'||t.id==='xn')){ const D=V.dish; if(t.id==='xn'){D.name=t.value;D.auto=false;return} if(d.xg!=null){D.ings[+d.xg].g=+t.value||0;D.ings[+d.xg].est=false} else D.eat=t.value===''?null:+t.value||0; dishCalcV(); $('#xsum').innerHTML=dishSum(); const xe=$('#xeat'); if(xe)xe.placeholder=R(D.calc.cooked); return }
   if(d.ig!=null){ const it=V.items[+d.ig]; it.g=+t.value||0; it.note=''; const nt=t.closest('.pi').querySelector('.inote'); if(nt)nt.remove(); recalc(it); warnOf(it); const iw=t.closest('.pi').querySelector('.iwarn'); if(iw){ iw.textContent=it.warn||''; iw.hidden=!it.warn } const top=t.closest('.pi').querySelector('.top b'); if(top&&it.food)top.textContent=R(it.k)+' ккал'; const cm=t.closest('.pi').querySelector('.mu[style]'); if(cm&&it.food)cm.innerHTML=chips(it)+' <span>«'+esc(it.raw)+'»</span>'; const tt=tot(V.items.filter(i=>i.food)), kv=$('#vres .card .kv span:last-child'); if(kv)kv.innerHTML='<b>'+R(tt.k)+'</b> ккал · '+chips(tt); return }
   if(t.id==='dg'&&DT){ DT.g=+t.value||0; $('#dbody').innerHTML=detailHtml(DT.name,DT.g,DT.f100,DT.m100); return }
@@ -651,7 +680,7 @@ function reDirty(){ if(!RE||RE._new||RE._orig==null||!$('#rsavebtn'))return; syn
 document.addEventListener('input',e=>{ if(RE&&e.target.closest&&e.target.closest('#sbody'))reDirty() },true);
 document.addEventListener('change',e=>{ if(RE&&e.target.closest&&e.target.closest('#sbody'))reDirty() },true);
 document.addEventListener('toggle',e=>{ const t=e.target; if(!t.classList)return; if(t.classList.contains('nutri')){S.set.nutriOpen=t.open;save()} else if(t.dataset&&t.dataset.k){S.set[t.dataset.k]=t.open;save()} },true);
-document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(RCP.change(t))return; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
+document.addEventListener('change',e=>{ const t=e.target,d=t.dataset; if(PROD.change(t))return; if(RCP.change(t))return; if(t.id==='phin'){ const f=t.files&&t.files[0]; if(f)photoStart(f); t.value=''; return } if(PH&&t.id==='phm'){ PH.meal=t.value; return } if(V&&V.dish&&(d.xon!=null||t.id==='xm'||t.id==='xmeal'||t.id==='xrec')){ const D=V.dish; if(d.xon!=null){D.ings[+d.xon].on=t.checked; if(D.auto)D.name=DICT.dishName(D.ings)} if(t.id==='xm')D.meth=t.value; if(t.id==='xmeal')D.meal=t.value; if(t.id==='xrec'){D.rec=t.checked;return} renderDish(); return } if(t.id==='sai'){ S.set.aiOff=t.checked?0:1; save(); toast(t.checked?'ИИ-разбор включён':'ИИ-разбор выключен — только локальный разбор'); return } if(t.id==='rm'&&RE){ syncRecipe(); openRecipe(); return } if(d.dg!=null||d.dmeal!=null){ dictEdit(t); return } if(tab==='menu'&&menuChange(t))return; if(d.imeal!=null){V.items[+d.imeal].meal=t.value;return} if(t.id==='vall'&&t.value){ V.items.forEach(i=>i.meal=t.value); renderItems(); const s2=$('#vall'); if(s2)s2.value=t.value; return}
   if(t.id==='imp'&&t.files[0]){ t.files[0].text().then(x=>{ const j=JSON.parse(x); if(!j.days)throw 0; if(!confirm('Заменить текущие данные импортом?'))return; S=Object.assign(def(),j); save(); dirty(); render(); toast('Импортировано') }).catch(()=>toast('Неверный файл')) } });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='pq'){e.preventDefault();showRes()} });
 $('#ver').textContent='v'+VER; render();

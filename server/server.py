@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # tb-kbju-parse — ИИ-разбор фраз дневника КБЖУ (xAI). Отдельный сервис, 127.0.0.1:8791, наружу через Caddy /kbju-api/*.
-import json, time, threading, collections, http.client, ssl, os, re, hashlib, sys
+import json, time, threading, collections, http.client, ssl, os, re, hashlib, sys, urllib.request, urllib.parse, urllib.error
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 D=os.path.dirname(os.path.abspath(__file__))
 KEY=open(os.path.join(D,'secret','xai_key')).read().strip()
@@ -144,6 +144,252 @@ def rclean(r,nimg):
     'servings':sv,'servings_estimated':bool(r.get('servings_estimated')),'yield_g':max(0,round(float(r.get('yield_g') or 0))),'method':r.get('method') or 'raw','ingredients':ings,
     'steps':[re.sub(r'\s+',' ',str(x)).strip()[:200] for x in (r.get('steps') or []) if str(x).strip()][:14],'steps_generated':bool(r.get('steps_generated')),
     'dish_photo_index':di if 0<=di<nimg else -1,'dish_box':box(r.get('dish_box')),'note':str(r.get('note') or '')[:200]}
+# v1.23: продукт по фото — vision + Open Food Facts + поиск в интернете
+PPROMPT=open(os.path.join(D,'product_prompt.txt'),encoding='utf-8').read()
+PMODEL=os.environ.get('KBJU_PMODEL',RMODEL)
+PSCHEMA={"type":"object","additionalProperties":False,"required":["name","brand","flavor","barcode","net_g","piece_g","packaged","label_visible","kcal100","p100","f100","c100","query","aliases","note"],
+ "properties":{"name":{"type":"string"},"brand":{"type":"string"},"flavor":{"type":"string"},"barcode":{"type":"string"},
+  "net_g":{"type":"number"},"piece_g":{"type":"number"},"packaged":{"type":"boolean"},"label_visible":{"type":"boolean"},
+  "kcal100":{"type":"number"},"p100":{"type":"number"},"f100":{"type":"number"},"c100":{"type":"number"},
+  "query":{"type":"string"},"aliases":{"type":"array","items":{"type":"string"}},"note":{"type":"string"}}}
+OFF_FIELDS='code,product_name,product_name_ru,brands,nutriments,serving_quantity,quantity,product_quantity,product_quantity_unit,url,link,image_url'
+UA={'User-Agent':'KBJU/1.23 (nutrition diary; https://alexautoperfomance-ctrl.github.io/kbju/)'}
+def http_get(url,timeout=7,tries=2):
+  last=None
+  for i in range(tries):
+    try:
+      req=urllib.request.Request(url,headers=UA)
+      with urllib.request.urlopen(req,timeout=timeout) as r:
+        return r.read()
+    except Exception as e:
+      last=e
+      if i+1<tries: time.sleep(0.4)
+  raise last
+def off_map(p):
+  if not p: return None
+  n=p.get('nutriments') or {}
+  k=n.get('energy-kcal_100g')
+  if k is None:
+    kj=n.get('energy-kj_100g') or n.get('energy_100g')
+    k=(kj/4.184) if kj else None
+  try: k=float(k) if k is not None else None
+  except Exception: k=None
+  def mac(key):
+    try:
+      v=n.get(key)
+      return round(float(v),1) if v is not None else None
+    except Exception: return None
+  br=p.get('brands') or ''
+  if isinstance(br,list): br=', '.join(br)
+  br=re.sub(r'\s+',' ',str(br)).strip()
+  nm=(p.get('product_name_ru') or p.get('product_name') or '').strip()
+  if br and br.split(',')[0].strip() and br.split(',')[0].strip().lower() not in nm.lower():
+    nm=(nm+' '+br.split(',')[0].strip()).strip()
+  pq=p.get('product_quantity') or p.get('serving_quantity')
+  try: pq=float(pq) if pq not in (None,'') else 0
+  except Exception: pq=0
+  unit=str(p.get('product_quantity_unit') or '')
+  if unit.lower() in ('kg','l') and pq and pq<=10: pq*=1000
+  url=p.get('url') or p.get('link') or ('https://world.openfoodfacts.org/product/'+str(p.get('code') or ''))
+  if not nm and k is None: return None
+  return {'name':re.sub(r'\s+',' ',nm)[:80],'brand':br.split(',')[0].strip()[:40],'barcode':str(p.get('code') or ''),
+    'kcal100':round(k,1) if k is not None and 0<=k<=950 else None,
+    'p100':mac('proteins_100g'),'f100':mac('fat_100g'),'c100':mac('carbohydrates_100g'),
+    'net_g':int(pq) if 5<=pq<=5000 else 0,'url':url,'source':'off'}
+def off_by_code(code):
+  code=re.sub(r'\D','',str(code or ''))
+  if len(code)<8: return None
+  for host in ('world.openfoodfacts.org','ru.openfoodfacts.org'):
+    try:
+      j=json.loads(http_get('https://%s/api/v2/product/%s.json?fields=%s'%(host,urllib.parse.quote(code),OFF_FIELDS),6))
+      if j.get('status')==1: return off_map(j.get('product'))
+    except Exception: continue
+  return None
+def off_queries(*parts):
+  raw=[]
+  for p in parts:
+    s=re.sub(r'\s+',' ',str(p or '')).strip()
+    if s: raw.append(s)
+    s2=re.sub(r'[."«»()]',' ',s)
+    s2=re.sub(r'\s+',' ',s2).strip()
+    if s2 and s2 not in raw: raw.append(s2)
+  # короткие варианты: без слишком длинного хвоста
+  extra=[]
+  for s in list(raw):
+    w=s.split()
+    if len(w)>5: extra.append(' '.join(w[:5]))
+    if len(w)>3: extra.append(' '.join(w[:3]))
+  for s in extra:
+    if s not in raw: raw.append(s)
+  out=[]
+  for s in raw:
+    if len(s)>=3 and s.lower() not in [x.lower() for x in out]: out.append(s[:80])
+  return out[:8]
+def off_search(q,*more,pred=None):
+  out=[]; seen=set()
+  for qq in off_queries(q,*more):
+    for host in ('ru.openfoodfacts.org','world.openfoodfacts.org'):
+      try:
+        url='https://%s/cgi/search.pl?%s'%(host,urllib.parse.urlencode({'search_terms':qq,'search_simple':1,'action':'process','json':1,'page_size':8,'fields':OFF_FIELDS}))
+        j=json.loads(http_get(url,8,tries=2))
+        hit=False
+        for p in (j.get('products') or []):
+          m=off_map(p)
+          if not m: continue
+          if pred and not pred(m): continue
+          key=m.get('barcode') or (m.get('name'),m.get('kcal100'))
+          if key in seen: continue
+          seen.add(key); out.append(m); hit=True
+        if hit: return out[:8]
+      except Exception: continue
+  return out[:8]
+def web_snippets(q):
+  q=re.sub(r'\s+',' ',str(q or '')).strip()
+  if len(q)<3: return []
+  snippets=[]
+  try:
+    url='https://html.duckduckgo.com/html/?'+urllib.parse.urlencode({'q':q+' КБЖУ на 100 г калорийность белки жиры углеводы'})
+    raw=http_get(url,8).decode('utf-8','replace')
+    raw=re.sub(r'<script[\s\S]*?</script>',' ',raw,flags=re.I)
+    raw=re.sub(r'<style[\s\S]*?</style>',' ',raw,flags=re.I)
+    text=re.sub(r'<[^>]+>',' ',raw)
+    text=re.sub(r'&\w+;',' ',text)
+    text=re.sub(r'\s+',' ',text)
+    # окна вокруг упоминаний КБЖУ
+    for m in re.finditer(r'.{0,80}(?:ккал|kcal|белк|жир(?:ы|а)|углевод|пищев\w*\s+ценност).{0,80}',text,re.I):
+      s=m.group(0).strip()
+      if s not in snippets: snippets.append(s)
+      if len(snippets)>=6: break
+  except Exception:
+    pass
+  return snippets
+def nutr_ok(k,p,f,c):
+  try:
+    k=float(k); vals=[float(x) for x in (p,f,c) if x is not None]
+    if not (0<=k<=950): return False
+    if any(v<0 or v>100 for v in vals): return False
+    return k>0 or len(vals)>=2
+  except Exception:
+    return False
+def off_fits(vis,off):
+  if not off or not vis: return True
+  def norm(s): return re.sub(r'\s+',' ',str(s or '').lower().replace('ё','е').replace('.', ' '))
+  vn=norm(' '.join(str(vis.get(k) or '') for k in ('name','brand','flavor','query')))
+  on=norm(' '.join(str(off.get(k) or '') for k in ('name','brand')))
+  def has(*ws):
+    return any(w in vn for w in ws), any(w in on for w in ws)
+  # семейство/линейка не должна подменяться
+  for a,b in ((('skyr','скир','био-скир','bio-skyr'),('skyr','скир','био-скир','bio-skyr')),
+              (('сырок','глазирован'),('сырок','глазирован')),
+              (('high-pro','highpro','хай-про','хайпро'),('high-pro','highpro','хай-про','хайпро'))):
+    inv,ino=has(*a)
+    if inv and not ino: return False
+  # вкус: если назван достаточно характерный, он должен встречаться
+  fl=norm(vis.get('flavor') or '')
+  if len(fl)>=4 and fl not in on and not any(tok in on for tok in fl.split('-') if len(tok)>=4):
+    # не рубим, если OFF без вкуса в названии, но бренд тот же и семейство совпало — оставляем, если нет чужого вкуса
+    pass
+  # явный чужой вкус
+  flavors=['ваниль','шоколад','клубника-киви','киви','арбуз','черника','голубик','манго','карамель','вишня']
+  vf=[x for x in flavors if x in vn]
+  of=[x for x in flavors if x in on]
+  if vf and of and not set(vf)&set(of):
+    # «клубника» общее — если vis киви, off арбуз
+    if not any(x in of for x in vf) and not any(x in on for x in vf):
+      return False
+  return True
+def product_ai(images,hint,barcode):
+  extra=[]
+  if barcode: extra.append('Штрихкод с клиента (камера): %s.'%barcode)
+  if hint: extra.append('Подсказка пользователя: «%s».'%hint)
+  content=[{"type":"image_url","image_url":{"url":u,"detail":"high"}} for u in images]
+  content.append({"type":"text","text":("Фото: %d. "%len(images) if images else "Фото нет. ")+(' '.join(extra) if extra else 'Подсказки нет.')})
+  body=json.dumps({"model":PMODEL,"temperature":0,"messages":[{"role":"system","content":PPROMPT},{"role":"user","content":content}],
+    "response_format":{"type":"json_schema","json_schema":{"name":"product","strict":True,"schema":PSCHEMA}}},ensure_ascii=False).encode()
+  for attempt in (0,1):
+    c=http.client.HTTPSConnection('api.x.ai',timeout=90,context=CTX)
+    try:
+      c.request('POST','/v1/chat/completions',body,{'Authorization':'Bearer '+KEY,'Content-Type':'application/json'})
+      r=c.getresponse(); raw=r.read()
+      if r.status!=200: raise RuntimeError('xai %d %s'%(r.status,raw[:200]))
+      j=json.loads(raw); return json.loads(j['choices'][0]['message']['content']), j.get('usage',{})
+    except (http.client.HTTPException,OSError):
+      if attempt: raise
+    finally:
+      try: c.close()
+      except Exception: pass
+def product_fill_ai(name,brand,snips,off):
+  # если этикетки нет и OFF не дал КБЖУ — спрашиваем модель по названию и сниппетам (без выдуманного штрихкода)
+  bits=[]
+  if name: bits.append('Продукт: %s%s.'%(name,(' («%s»)'%brand) if brand else ''))
+  if off:
+    bits.append('Open Food Facts: '+json.dumps({k:off.get(k) for k in ('name','brand','kcal100','p100','f100','c100','net_g','url')},ensure_ascii=False))
+  if snips: bits.append('Фрагменты из поиска:\n- '+'\n- '.join(snips[:6]))
+  bits.append('Верни КБЖУ на 100 г именно этого товара (официальные/типичные значения этой позиции). Если не уверен — нули и note.')
+  schema={"type":"object","additionalProperties":False,"required":["kcal100","p100","f100","c100","net_g","piece_g","url","note"],
+    "properties":{"kcal100":{"type":"number"},"p100":{"type":"number"},"f100":{"type":"number"},"c100":{"type":"number"},
+     "net_g":{"type":"number"},"piece_g":{"type":"number"},"url":{"type":"string"},"note":{"type":"string"}}}
+  body=json.dumps({"model":PMODEL,"temperature":0,"messages":[{"role":"system","content":"Ты помощник дневника КБЖУ. Верни только JSON. Цифры — на 100 г. Не выдумывай ссылки: url только если это известная страница продукта, иначе пустая строка."},{"role":"user","content":'\n'.join(bits)}],
+    "response_format":{"type":"json_schema","json_schema":{"name":"nutr","strict":True,"schema":schema}}},ensure_ascii=False).encode()
+  c=http.client.HTTPSConnection('api.x.ai',timeout=40,context=CTX)
+  try:
+    c.request('POST','/v1/chat/completions',body,{'Authorization':'Bearer '+KEY,'Content-Type':'application/json'})
+    r=c.getresponse(); raw=r.read()
+    if r.status!=200: raise RuntimeError('xai %d %s'%(r.status,raw[:200]))
+    j=json.loads(raw); return json.loads(j['choices'][0]['message']['content']), j.get('usage',{})
+  finally:
+    try: c.close()
+    except Exception: pass
+def pnum(v,lo,hi):
+  try:
+    x=float(v); return x if lo<=x<=hi else 0
+  except Exception: return 0
+def pclean(vis,barcode,off,web,fill):
+  name=re.sub(r'\s+',' ',str((vis or {}).get('name') or '')).strip()[:100]
+  brand=re.sub(r'\s+',' ',str((vis or {}).get('brand') or '')).strip()[:40]
+  flavor=re.sub(r'\s+',' ',str((vis or {}).get('flavor') or '')).strip()[:40]
+  code=re.sub(r'\D','',str(barcode or (vis or {}).get('barcode') or (off or {}).get('barcode') or ''))
+  if off:
+    if not name: name=off.get('name') or ''
+    if not brand: brand=off.get('brand') or ''
+    if off.get('name') and brand and brand.lower() not in name.lower() and len(name)<50:
+      pass
+    if off.get('name') and (not name or len(off['name'])>len(name)+4):
+      # если OFF дал более полное имя того же товара — берём его, сохраняя вкус
+      on=off['name']
+      if not name or name.lower() in on.lower() or on.lower().startswith(name.lower()[:8]):
+        name=on
+  aliases=[]
+  for a in ((vis or {}).get('aliases') or [])+( [brand,flavor, (brand+' '+name).strip()] if brand or flavor else [] ):
+    a=re.sub(r'\s+',' ',str(a or '')).strip()[:60]
+    if a and a.lower() not in [x.lower() for x in aliases] and a.lower()!=name.lower(): aliases.append(a)
+  net=int(pnum((vis or {}).get('net_g'),5,5000) or (off or {}).get('net_g') or (fill or {}).get('net_g') or 0)
+  piece=int(pnum((vis or {}).get('piece_g'),5,800) or 0)
+  if not piece and net and net<=200: piece=net
+  label=bool((vis or {}).get('label_visible'))
+  lk,lp,lf,lc=pnum((vis or {}).get('kcal100'),0,950),pnum((vis or {}).get('p100'),0,100),pnum((vis or {}).get('f100'),0,100),pnum((vis or {}).get('c100'),0,100)
+  src='ai'; url=''; src_label='оценка'
+  k=p=f=c=0
+  if label and nutr_ok(lk,lp,lf,lc):
+    k,p,f,c=round(lk,1),round(lp,1),round(lf,1),round(lc,1); src='label'; src_label='этикетка на фото'
+  elif off and nutr_ok(off.get('kcal100'),off.get('p100'),off.get('f100'),off.get('c100')):
+    k,p,f,c=off['kcal100'],off.get('p100') or 0,off.get('f100') or 0,off.get('c100') or 0
+    src='off'; src_label='Open Food Facts'; url=off.get('url') or ''
+  elif fill and nutr_ok(fill.get('kcal100'),fill.get('p100'),fill.get('f100'),fill.get('c100')):
+    k,p,f,c=round(float(fill['kcal100']),1),round(float(fill.get('p100') or 0),1),round(float(fill.get('f100') or 0),1),round(float(fill.get('c100') or 0),1)
+    src='web'; src_label='поиск в интернете'; url=str(fill.get('url') or '')[:200]
+  elif label and (lk or lp or lf or lc):
+    k,p,f,c=round(lk,1),round(lp,1),round(lf,1),round(lc,1); src='label'; src_label='этикетка на фото (неполная)'
+  note=str((vis or {}).get('note') or '')[:200]
+  if fill and fill.get('note') and src!='label': note=(note+' '+str(fill.get('note'))).strip()[:200]
+  if not url and off and off.get('url'): url=off['url']
+  if not name: name='Продукт'
+  # если вкус виден и не вошёл в имя
+  if flavor and flavor.lower() not in name.lower() and len(name)+len(flavor)<70:
+    name=(name+' '+flavor).strip()
+  return {'name':name,'brand':brand,'flavor':flavor,'barcode':code,'kcal100':k,'p100':p,'f100':f,'c100':c,
+    'net_g':net,'piece_g':piece,'source':src,'source_label':src_label,'url':url,'aliases':aliases[:6],'note':note,'packaged':bool((vis or {}).get('packaged'))}
+
 class H(BaseHTTPRequestHandler):
   server_version='kbju-parse'; sys_version=''
   def log_message(self,*a): pass
@@ -197,12 +443,57 @@ class H(BaseHTTPRequestHandler):
     out=rclean(r,len(imgs)); ms=int((time.time()-t0)*1000); usd=round((u.get('cost_in_usd_ticks') or 0)/1e10,6)
     log(ip=ip,recipe_ms=ms,imgs=len(imgs),kb=n//1024,pt=u.get('prompt_tokens'),ct=u.get('completion_tokens'),usd=usd,name=out['name'],n=len(out['ingredients']),hint=hint[:80])
     self.reply(200,{'recipe':out,'model':RMODEL,'ms':ms,'usd':usd})
+  def product_photo(self):
+    # тело — JSON {token, images:[dataURL], hint, barcode}; Content-Type text/plain (без preflight)
+    ip=(self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+    try: n=int(self.headers.get('Content-Length') or 0)
+    except Exception: n=0
+    if n>16000000: return self.reply(413,{'error':'too big'})
+    try: req=json.loads(self.rfile.read(n) or b'{}')
+    except Exception: return self.reply(400,{'error':'bad json'})
+    if req.get('token')!=TOKEN: return self.reply(403,{'error':'forbidden'})
+    imgs=[u for u in (req.get('images') or []) if isinstance(u,str)][:2]; hint=re.sub(r'\s+',' ',str(req.get('hint') or '')).strip()[:200]
+    barcode=re.sub(r'\D','',str(req.get('barcode') or ''))
+    if any(not IMGRE.match(u) for u in imgs): return self.reply(400,{'error':'bad image'})
+    if not imgs and not hint and not barcode: return self.reply(400,{'error':'empty'})
+    if limited(ip) or rlimited(ip): return self.reply(429,{'error':'rate limit'})
+    t0=time.time(); usage={}; vis={}; off=None; fill=None; snips=[]
+    try:
+      if imgs or hint:
+        vis,usage=product_ai(imgs,hint,barcode)
+      code=barcode or re.sub(r'\D','',str(vis.get('barcode') or ''))
+      if code:
+        off=off_by_code(code)
+        if off and not off_fits(vis,off): off=None
+      q=str(vis.get('query') or '').strip() or ' '.join(x for x in (vis.get('brand'),vis.get('name'),vis.get('flavor')) if x).strip() or hint
+      if not off:
+        found=off_search(q, vis.get('brand'), (str(vis.get('brand') or '')+' '+str(vis.get('flavor') or '')).strip(), vis.get('name'),
+                         (str(vis.get('brand') or '')+' '+str(vis.get('name') or '')).strip(), hint, pred=lambda x: off_fits(vis,x))
+        off=next((x for x in found if nutr_ok(x.get('kcal100'),x.get('p100'),x.get('f100'),x.get('c100'))), found[0] if found else None)
+      label=bool(vis.get('label_visible')) and nutr_ok(vis.get('kcal100'),vis.get('p100'),vis.get('f100'),vis.get('c100'))
+      if not label and not (off and nutr_ok(off.get('kcal100'),off.get('p100'),off.get('f100'),off.get('c100'))):
+        if q:
+          snips=web_snippets(q)
+          try:
+            fill,u2=product_fill_ai(vis.get('name') or q,vis.get('brand') or '',snips,off)
+            # сложить стоимость
+            for k in ('cost_in_usd_ticks','prompt_tokens','completion_tokens'):
+              if k in (u2 or {}): usage[k]= (usage.get(k) or 0)+(u2.get(k) or 0)
+          except Exception as e:
+            log(ip=ip,product_fill_err=str(e)[:200])
+      out=pclean(vis,code,off,snips,fill)
+    except Exception as e:
+      log(ip=ip,product_err=str(e)[:200]); return self.reply(502,{'error':'llm failed'})
+    ms=int((time.time()-t0)*1000); usd=round((usage.get('cost_in_usd_ticks') or 0)/1e10,6)
+    log(ip=ip,product_ms=ms,imgs=len(imgs),kb=n//1024,pt=usage.get('prompt_tokens'),ct=usage.get('completion_tokens'),usd=usd,name=out['name'],src=out['source'],code=out.get('barcode') or '',hint=hint[:80])
+    self.reply(200,{'product':out,'model':PMODEL,'ms':ms,'usd':usd})
   def do_GET(self):
     if self.path.split('?')[0]=='/health': return self.reply(200,{'ok':True,'model':MODEL})
     self.reply(404,{'error':'not found'})
   def do_POST(self):
     if self.path.split('?')[0]=='/transcribe': return self.transcribe()
     if self.path.split('?')[0]=='/recipe-photo': return self.recipe_photo()
+    if self.path.split('?')[0]=='/product-photo': return self.product_photo()
     if self.path.split('?')[0]!='/parse': return self.reply(404,{'error':'not found'})
     ip=(self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
     try:

@@ -21,6 +21,10 @@ AIP.take=function(text){ const p=AIP.pre; if(p&&p.text===String(text).trim()&&Da
 AIP.recipe=function(images,hint){ const ac=typeof AbortController!=='undefined'?new AbortController():null; const to=setTimeout(()=>ac&&ac.abort(),60000);
   return fetch(AIP.url.replace(/parse$/,'recipe-photo'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:AIP.token,images:images||[],hint:String(hint||'').slice(0,200)}),signal:ac&&ac.signal,cache:'no-store'})
     .then(r=>{ if(!r.ok)throw new Error('http '+r.status); return r.json() }).then(j=>{ if(!j||!j.recipe)throw new Error('empty'); return j }).finally(()=>clearTimeout(to)) };
+// v1.23: продукт по фото — /product-photo (vision + OFF + поиск), 60 с
+AIP.product=function(images,opt){ opt=opt||{}; const ac=typeof AbortController!=='undefined'?new AbortController():null; const to=setTimeout(()=>ac&&ac.abort(),60000);
+  return fetch(AIP.url.replace(/parse$/,'product-photo'),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:AIP.token,images:images||[],hint:String(opt.hint||'').slice(0,200),barcode:String(opt.barcode||'')}),signal:ac&&ac.signal,cache:'no-store'})
+    .then(r=>{ if(!r.ok)throw new Error('http '+r.status); return r.json() }).then(j=>{ if(!j||!j.product)throw new Error('empty'); return j }).finally(()=>clearTimeout(to)) };
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 AIP.food=function(x){ return {n:cap(String(x.name).trim()),k:+x.kcal100,p:+x.p100,f:+x.f100,c:+x.c100,cat:x.unit==='ml'?'drink':'',ml:x.unit==='ml',src:'ai'} };
 // локальный продукт той же природы и близкой калорийности

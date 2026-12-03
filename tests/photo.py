@@ -16,7 +16,7 @@ async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); c=await b.new_context(viewport={'width':440,'height':956},locale='ru-RU',timezone_id='Asia/Novosibirsk'); pg=await c.new_page()
     pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: m.type=='error' and errs.append(m.text))
-    await pg.goto(URL); await pg.wait_for_selector('#nav button'); print(await pg.inner_text('#ver'))
+    await pg.add_init_script('window.__KBJU_NOAI=true'); await pg.goto(URL); await pg.wait_for_selector('#nav button'); print(await pg.inner_text('#ver'))
     await pg.click('[data-addm="обед"]'); await pg.wait_for_selector('#phin',state='attached')
     await pg.set_input_files('#phin','/tmp/lbl.jpg'); await pg.wait_for_selector('#phst')
     for i in range(180):
@@ -28,7 +28,7 @@ async def main():
     if await pg.locator('[data-phname]').count(): await pg.click('[data-phname="0"]')
     else: await pg.fill('#phn','Сырок творожный глазированный')
     print('meal', await pg.input_value('#phm'))
-    await pg.click('[data-phsave]'); await pg.wait_for_timeout(400)
+    await pg.click('[data-phsave="day"]'); await pg.wait_for_timeout(400)
     S=await pg.evaluate('window.__kbju.S'); d=list(S['days'].values())[0]; print('entry',d[-1]); print('custom',S['custom'][-1])
     # блюдо без этикетки
     await pg.click('[data-addm="ужин"]'); await pg.set_input_files('#phin','/tmp/dish.jpg')
@@ -40,7 +40,7 @@ async def main():
     sug=await pg.eval_on_selector_all('[data-phsug]','e=>e.map(x=>x.textContent)'); print('sug',sug)
     await pg.click('[data-phsug="0"]'); await pg.wait_for_timeout(200)
     print('dish vals',[await pg.input_value('#ph'+x) for x in 'nkpfcgm'])
-    await pg.click('[data-phsave]'); await pg.wait_for_timeout(400)
+    await pg.click('[data-phsave="day"]'); await pg.wait_for_timeout(400)
     S=await pg.evaluate('window.__kbju.S'); d=list(S['days'].values())[0]; print('entry2',{k:d[-1][k] for k in ['meal','name','g','k']}, 'custom count',len(S['custom']))
     # голос потом находит сохранённый продукт
     print('parse', await pg.evaluate("window.__kbju.parse('сырок творожный глазированный').map(x=>x.food&&x.food.n+' '+x.g)"))
